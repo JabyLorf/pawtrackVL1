@@ -4,11 +4,9 @@ import { supabase } from '../lib/supabase'
 import { isoDay } from '../lib/csv'
 import { DownloadButton, monthOf } from '../components/DownloadButton'
 import { ago, calendarDaysSince, dogMatches, localDate, inCare, isListed, peso, statusClass } from '../lib/utils'
-import type { Activity, Adoption, Dog, DogStatus, Donation, InboxMessage, Profile, VetService } from '../types'
+import type { Activity, Adoption, Dog, DogStatus, Donation, InboxMessage, Profile } from '../types'
 import { ADD_STATUSES, AGES, INTAKE_REASONS, SEXES, SIZES, type Intake, type IntakeReason } from '../types'
 import { DogPeek } from '../components/DogPeek'
-import { ServiceLog } from '../components/ServiceLog'
-import { dueList } from './RecordsPages'
 import { DogPhoto } from '../components/DogCard'
 import { useDevice } from '../context/DeviceContext'
 import { useAuth } from '../context/AuthContext'
@@ -35,11 +33,9 @@ export function DashboardPage() {
   const [donations, setDonations] = useState<Donation[]>([])
   const [unread, setUnread] = useState(0)
   const [log, setLog] = useState<Activity[]>([])
-  const [services, setServices] = useState<(VetService & { dogs: { status: string } | null })[]>([])
   const [openIntakes, setOpenIntakes] = useState<Intake[]>([])
 
   useEffect(() => {
-    supabase.from('vet_services').select('*, dogs(status)').then(({ data }) => setServices((data as (VetService & { dogs: { status: string } | null })[]) || []))
     supabase.from('intakes').select('*').is('moved_at', null).then(({ data }) => setOpenIntakes((data as Intake[]) || []))
     supabase.from('dogs').select('*').then(({ data }) => setDogs((data as Dog[]) || []))
     supabase.from('adoptions').select('*').then(({ data }) => setAdoptions((data as Adoption[]) || []))
@@ -60,8 +56,6 @@ export function DashboardPage() {
   const max = Math.max(1, ...Object.values(counts))
 
   // ---- Decision support: turn the records into things to act on ----------
-  const due = dueList(services.filter((r) => !r.dog_id || !['Adopted', 'Deceased'].includes(r.dogs?.status || '')))
-  const overdue = due.filter((r) => r.next_due! < localDate()).length
   const noRabies = care.filter((d) => !d.anti_rabies).length + openIntakes.filter((i) => !i.anti_rabies).length
   const notSpayed = care.filter((d) => !d.spayed).length + openIntakes.filter((i) => !i.spayed).length
   const waiting = dogs.filter((d) => d.status === 'Available').sort((a, b) => (a.intake_at < b.intake_at ? -1 : 1)).slice(0, 3)
@@ -85,8 +79,7 @@ export function DashboardPage() {
   const arrived6 = trend.reduce((n, t) => n + t.arrived, 0)
   const adopted6 = trend.reduce((n, t) => n + t.adopted, 0)
   const insights: { tone: 'warn' | 'ok' | 'info'; text: string; to?: string; cta?: string }[] = []
-  if (due.length) insights.push({ tone: 'warn', text: `${due.length} vaccination or service${due.length === 1 ? ' is' : 's are'} due within 14 days${overdue ? ` (${overdue} overdue)` : ''}.`, to: '/ops/services', cta: 'See schedule' })
-  if (noRabies) insights.push({ tone: 'warn', text: `${noRabies} dog${noRabies === 1 ? '' : 's'} in the shelter (including intake) ${noRabies === 1 ? 'has' : 'have'} no anti-rabies vaccine on record.`, to: '/ops/services', cta: 'Record vaccine' })
+  if (noRabies) insights.push({ tone: 'warn', text: `${noRabies} dog${noRabies === 1 ? '' : 's'} in the shelter (including intake) ${noRabies === 1 ? 'has' : 'have'} no anti-rabies vaccine on record.` })
   if (pendingApps) insights.push({ tone: 'warn', text: `${pendingApps} adoption application${pendingApps === 1 ? ' is' : 's are'} waiting for a decision.`, to: '/ops/adoptions', cta: 'Review' })
   if (notSpayed) insights.push({ tone: 'info', text: `${notSpayed} dog${notSpayed === 1 ? '' : 's'} in the shelter (including intake) ${notSpayed === 1 ? 'is' : 'are'} not yet spayed or neutered. Consider them for the next spay/neuter schedule.` })
   if (waiting.length && calendarDaysSince(waiting[0].intake_at) >= 30) insights.push({ tone: 'info', text: `Longest waiting for a home: ${waiting.map((d) => `${d.name} (${calendarDaysSince(d.intake_at)} days)`).join(', ')}. Consider featuring them on the Community feed.`, to: '/community/new', cta: 'Post' })
@@ -546,13 +539,13 @@ export function AdoptedPage() {
           }
         }} />
       </div>
-      <p className="page-sub">Dogs that have been adopted. Use “Register owner” to add the adopter to Pet Owners and give the dog an Animal Registration No.</p>
-      <DogTable list={dogs} onChanged={load} extra={(d) => <><Link className="btn btn-ghost" to={`/ops/owners/new?dog=${d.id}`}>Register owner</Link><button className="btn btn-ghost" type="button" onClick={() => confirm({
+      <p className="page-sub">Dogs that have been adopted.</p>
+      <DogTable list={dogs} onChanged={load} extra={(d) => <button className="btn btn-ghost" type="button" onClick={() => confirm({
         title: `Make ${d.name} available again?`,
         body: `${d.name} goes back to the Pet Register and the adoption list.`,
         confirmLabel: 'Make available',
         action: () => restore(d.id),
-      })}>Back to available</button></>} />
+      })}>Back to available</button>} />
       {dialog}
     </div>
   )
@@ -946,8 +939,6 @@ export function DogEditPage() {
           {saving ? <><Loader2 size={17} className="spin" /> {file ? 'Uploading photo and saving…' : 'Saving…'}</> : isNew ? (isIntake ? 'Add to Intake' : 'Add dog') : 'Save changes'}
         </button>
       </form>
-      {intakeId ? <div className="service-wrap"><ServiceLog intakeId={intakeId} name={dog.name || 'this dog'} /></div> : null}
-      {!isNew && !intakeId && id ? <div className="service-wrap"><ServiceLog dogId={id} name={dog.name || 'this dog'} /></div> : null}
       {intakeId && isAdmin ? (
         <div className="danger-zone">
           <div>

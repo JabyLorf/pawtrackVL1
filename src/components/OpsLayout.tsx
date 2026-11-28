@@ -6,7 +6,6 @@ import {
   Globe,
   HandCoins,
   HeartHandshake,
-  IdCard,
   Inbox,
   LayoutDashboard,
   LogOut,
@@ -14,7 +13,6 @@ import {
   PawPrint,
   Plus,
   ShieldCheck,
-  ShieldPlus,
   Stethoscope,
   Syringe,
   Trash2,
@@ -129,8 +127,6 @@ export function OpsLayout() {
         <Item to="/ops/intake" label="Intake" icon={<Syringe size={18} />} />
         <Item to="/ops/adopted" label="Adopted" icon={<HeartHandshake size={18} />} />
         <Item to="/ops/mortality" label="Mortality" icon={<Stethoscope size={18} />} />
-        <Item to="/ops/services" label="Vaccinations" icon={<ShieldPlus size={18} />} />
-        <Item to="/ops/owners" label="Pet Owners" icon={<IdCard size={18} />} />
         <Item to="/ops/adoptions" label="Adoptions" icon={<ClipboardList size={18} />} badge={pending} />
         <Item to="/ops/donations" label="Donations" icon={<HandCoins size={18} />} badge={donationsPending} />
         <Item to="/ops/inbox" label="Inbox" icon={<Inbox size={18} />} badge={unread} />
