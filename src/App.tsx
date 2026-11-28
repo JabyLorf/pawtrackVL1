@@ -22,6 +22,7 @@ import {
   ReportsPage,
   StaffAdminPage,
 } from './pages/OpsPages'
+import { OwnerEditPage, OwnersPage, ServicesPage } from './pages/RecordsPages'
 
 // Root route: the Android back handler sits inside the router on every page.
 function Root() {
@@ -62,6 +63,10 @@ const router = createBrowserRouter(
         <Route path="intake/:intakeId" element={<DogEditPage />} />
         <Route path="adopted" element={<AdoptedPage />} />
         <Route path="mortality" element={<MortalityPage />} />
+        <Route path="services" element={<ServicesPage />} />
+        <Route path="owners" element={<OwnersPage />} />
+        <Route path="owners/new" element={<OwnerEditPage />} />
+        <Route path="owners/:ownerId" element={<OwnerEditPage />} />
         <Route path="adoptions" element={<AdoptionsPage />} />
         <Route path="donations" element={<DonationsPage />} />
         <Route path="inbox" element={<InboxPage />} />

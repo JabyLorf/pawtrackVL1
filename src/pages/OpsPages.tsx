@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { downloadCsv, isoDay } from '../lib/csv'
+import { isoDay } from '../lib/csv'
+import { DownloadButton, monthOf } from '../components/DownloadButton'
 import { ago, calendarDaysSince, dogMatches, localDate, inCare, isListed, peso, statusClass } from '../lib/utils'
-import type { Activity, Adoption, Dog, DogStatus, Donation, InboxMessage, Profile } from '../types'
+import type { Activity, Adoption, Dog, DogStatus, Donation, InboxMessage, Profile, VetService } from '../types'
 import { ADD_STATUSES, AGES, INTAKE_REASONS, SEXES, SIZES, type Intake, type IntakeReason } from '../types'
 import { DogPeek } from '../components/DogPeek'
+import { ServiceLog } from '../components/ServiceLog'
+import { dueList } from './RecordsPages'
 import { DogPhoto } from '../components/DogCard'
 import { useDevice } from '../context/DeviceContext'
 import { useAuth } from '../context/AuthContext'
 import { Modal } from '../components/Modal'
 import { ConfirmDialog, useConfirm } from '../components/ConfirmDialog'
 import { useLeaveGuard } from '../components/useLeaveGuard'
-import { ClipboardList, Download, HandCoins, Package, HeartHandshake, Inbox, PawPrint, Stethoscope, Syringe, Tag, UserCheck, UserX, X, Reply, Users, Check, Loader2, Send, Trash2, RotateCcw, Plus, CheckCircle2, Image as ImageIcon, Pencil } from 'lucide-react'
+import { ClipboardList, HandCoins, Lightbulb, Package, HeartHandshake, Inbox, PawPrint, Stethoscope, Syringe, Tag, UserCheck, UserX, X, Reply, Users, Check, Loader2, Send, Trash2, RotateCcw, Plus, CheckCircle2, Image as ImageIcon, Pencil } from 'lucide-react'
 
 function Kpi({ icon, n, l, tone, to }: { icon: ReactNode; n: ReactNode; l: string; tone?: 'warn' | 'muted'; to?: string }) {
   const cls = 'kpi' + (tone ? ' ' + tone : '') + (to ? ' kpi-link' : '')
@@ -32,8 +35,12 @@ export function DashboardPage() {
   const [donations, setDonations] = useState<Donation[]>([])
   const [unread, setUnread] = useState(0)
   const [log, setLog] = useState<Activity[]>([])
+  const [services, setServices] = useState<(VetService & { dogs: { status: string } | null })[]>([])
+  const [openIntakes, setOpenIntakes] = useState<Intake[]>([])
 
   useEffect(() => {
+    supabase.from('vet_services').select('*, dogs(status)').then(({ data }) => setServices((data as (VetService & { dogs: { status: string } | null })[]) || []))
+    supabase.from('intakes').select('*').is('moved_at', null).then(({ data }) => setOpenIntakes((data as Intake[]) || []))
     supabase.from('dogs').select('*').then(({ data }) => setDogs((data as Dog[]) || []))
     supabase.from('adoptions').select('*').then(({ data }) => setAdoptions((data as Adoption[]) || []))
     supabase.from('donations').select('*').then(({ data }) => setDonations((data as Donation[]) || []))
@@ -52,6 +59,40 @@ export function DashboardPage() {
   dogs.forEach((d) => { counts[d.status] = (counts[d.status] || 0) + 1 })
   const max = Math.max(1, ...Object.values(counts))
 
+  // ---- Decision support: turn the records into things to act on ----------
+  const due = dueList(services.filter((r) => !r.dog_id || !['Adopted', 'Deceased'].includes(r.dogs?.status || '')))
+  const overdue = due.filter((r) => r.next_due! < localDate()).length
+  const noRabies = care.filter((d) => !d.anti_rabies).length + openIntakes.filter((i) => !i.anti_rabies).length
+  const notSpayed = care.filter((d) => !d.spayed).length + openIntakes.filter((i) => !i.spayed).length
+  const waiting = dogs.filter((d) => d.status === 'Available').sort((a, b) => (a.intake_at < b.intake_at ? -1 : 1)).slice(0, 3)
+  const approved = adoptions.filter((a) => a.status === 'approved') as (Adoption & { decided_at: string | null })[]
+  const stays = approved.map((a) => {
+    const d = dogs.find((x) => x.id === a.dog_id)
+    return d && a.decided_at ? calendarDaysSince(d.intake_at) - calendarDaysSince(a.decided_at) : null
+  }).filter((n): n is number => n !== null && n >= 0)
+  const avgStay = stays.length ? Math.round(stays.reduce((a, b) => a + b, 0) / stays.length) : null
+  // Arrivals (dogs + open intakes) and adoptions for the last 6 months.
+  const months = Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - (5 - i))
+    return { key: isoDay(d).slice(0, 7), label: d.toLocaleDateString('en-PH', { month: 'short' }) }
+  })
+  const trend = months.map((m) => ({
+    ...m,
+    arrived: dogs.filter((d) => isoDay(d.intake_at).startsWith(m.key)).length + openIntakes.filter((i) => isoDay(i.intake_at).startsWith(m.key)).length,
+    adopted: approved.filter((a) => isoDay(a.decided_at).startsWith(m.key)).length,
+  }))
+  const trendMax = Math.max(1, ...trend.flatMap((t) => [t.arrived, t.adopted]))
+  const arrived6 = trend.reduce((n, t) => n + t.arrived, 0)
+  const adopted6 = trend.reduce((n, t) => n + t.adopted, 0)
+  const insights: { tone: 'warn' | 'ok' | 'info'; text: string; to?: string; cta?: string }[] = []
+  if (due.length) insights.push({ tone: 'warn', text: `${due.length} vaccination or service${due.length === 1 ? ' is' : 's are'} due within 14 days${overdue ? ` (${overdue} overdue)` : ''}.`, to: '/ops/services', cta: 'See schedule' })
+  if (noRabies) insights.push({ tone: 'warn', text: `${noRabies} dog${noRabies === 1 ? '' : 's'} in the shelter (including intake) ${noRabies === 1 ? 'has' : 'have'} no anti-rabies vaccine on record.`, to: '/ops/services', cta: 'Record vaccine' })
+  if (pendingApps) insights.push({ tone: 'warn', text: `${pendingApps} adoption application${pendingApps === 1 ? ' is' : 's are'} waiting for a decision.`, to: '/ops/adoptions', cta: 'Review' })
+  if (notSpayed) insights.push({ tone: 'info', text: `${notSpayed} dog${notSpayed === 1 ? '' : 's'} in the shelter (including intake) ${notSpayed === 1 ? 'is' : 'are'} not yet spayed or neutered. Consider them for the next spay/neuter schedule.` })
+  if (waiting.length && calendarDaysSince(waiting[0].intake_at) >= 30) insights.push({ tone: 'info', text: `Longest waiting for a home: ${waiting.map((d) => `${d.name} (${calendarDaysSince(d.intake_at)} days)`).join(', ')}. Consider featuring them on the Community feed.`, to: '/community/new', cta: 'Post' })
+  if (arrived6 > adopted6 && arrived6 > 0) insights.push({ tone: 'info', text: `In the last 6 months, ${arrived6} dog${arrived6 === 1 ? '' : 's'} arrived and ${adopted6} ${adopted6 === 1 ? 'was' : 'were'} adopted. The shelter is filling up faster than dogs go home; plan space, food and adoption drives.` })
+  if (!insights.length) insights.push({ tone: 'ok', text: 'Nothing needs attention right now. Vaccinations, applications and adoptions are up to date.' })
+
   return (
     <div>
       <h1 className="page-h1">Dashboard</h1>
@@ -65,6 +106,40 @@ export function DashboardPage() {
         <Kpi icon={<Stethoscope size={18} />} n={deceased} l="Mortality records" tone="muted" to="/ops/mortality" />
         <Kpi icon={<HandCoins size={18} />} n={peso(donated)} l="Confirmed donations" to="/ops/donations" />
         <Kpi icon={<Inbox size={18} />} n={unread} l="Unread messages" tone="warn" to="/ops/inbox" />
+      </div>
+      <div className="panel decision">
+        <h3><Lightbulb size={18} /> Decision support</h3>
+        <div className="decision-grid">
+          <ul className="insights">
+            {insights.map((i, n) => (
+              <li key={n} className={'insight ' + i.tone}>
+                <span>{i.text}</span>
+                {i.to ? <Link className="link" to={i.to}>{i.cta}</Link> : null}
+              </li>
+            ))}
+          </ul>
+          <div className="trend">
+            <div className="trend-head">
+              <b>Arrivals vs adoptions</b>
+              <span className="legend"><i className="arrived" /> Arrived <i className="adopted" /> Adopted</span>
+            </div>
+            <div className="trend-bars" role="img" aria-label={trend.map((t) => `${t.label}: ${t.arrived} arrived, ${t.adopted} adopted`).join('; ')}>
+              {trend.map((t) => (
+                <div className="trend-col" key={t.key}>
+                  <div className="trend-pair">
+                    <span className="bar-v arrived" style={{ height: `${(t.arrived / trendMax) * 100}%` }} title={`${t.arrived} arrived`}>{t.arrived || ''}</span>
+                    <span className="bar-v adopted" style={{ height: `${(t.adopted / trendMax) * 100}%` }} title={`${t.adopted} adopted`}>{t.adopted || ''}</span>
+                  </div>
+                  <small>{t.label}</small>
+                </div>
+              ))}
+            </div>
+            <div className="trend-stats">
+              <div><b>{avgStay === null ? '—' : `${avgStay} days`}</b><small>Average stay before adoption</small></div>
+              <div><b>{dogs.length ? `${Math.round((adopted / Math.max(1, dogs.length)) * 100)}%` : '—'}</b><small>Of all dogs recorded were adopted</small></div>
+            </div>
+          </div>
+        </div>
       </div>
       <div className="dash-grid">
         <div className="panel">
@@ -283,86 +358,6 @@ export function DogsPage() {
   )
 }
 
-type CsvRows = { headers: string[]; rows: (string | number | boolean | null | undefined)[][] }
-
-/** "2026-11" for the month a date falls in (local time), or '' when there's no date. */
-const monthOf = (value?: string | null) => isoDay(value).slice(0, 7)
-
-/** The last 24 months, newest first: [["2026-11", "November 2026"], ...]. */
-function recentMonths() {
-  const out: Array<[string, string]> = []
-  const d = new Date()
-  d.setDate(1)
-  for (let i = 0; i < 24; i++) {
-    out.push([isoDay(d).slice(0, 7), d.toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })])
-    d.setMonth(d.getMonth() - 1)
-  }
-  return out
-}
-
-/**
- * "Download" button for a staff record list (CSV for Excel / Google Sheets).
- * Staff pick one month or all records; `build` gets "2026-11" or null and
- * keeps only that month's rows (by the date named in `dateLabel`).
- */
-function DownloadButton({ build, name, dateLabel }: {
-  name: string
-  dateLabel: string
-  build: (month: string | null) => Promise<CsvRows>
-}) {
-  const months = recentMonths()
-  const [open, setOpen] = useState(false)
-  const [month, setMonth] = useState<string>(months[0][0])
-  const [busy, setBusy] = useState(false)
-  const [note, setNote] = useState('')
-  async function go() {
-    setBusy(true)
-    setNote('')
-    try {
-      const pick = month === 'all' ? null : month
-      const { headers, rows } = await build(pick)
-      if (!rows.length) {
-        setNote(pick ? `No records for ${months.find(([m]) => m === pick)?.[1]}.` : 'Nothing to download yet.')
-        return
-      }
-      const msg = await downloadCsv(pick ? `${name}-${pick}` : `${name}-all`, headers, rows)
-      if (msg) setNote(msg)
-      else setOpen(false)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <>
-      <button className="btn btn-light btn-sm" type="button" onClick={() => { setNote(''); setOpen(true) }}>
-        <Download size={15} /> Download
-      </button>
-      {open ? (
-        <Modal onClose={() => { if (!busy) setOpen(false) }}>
-          <div className="dialog download-dialog">
-            <div className="auth-icon"><Download size={22} /></div>
-            <h2>Download records</h2>
-            <p className="auth-sub">Saves a spreadsheet you can open in Excel or Google Sheets.</p>
-            <label htmlFor="dl-month">Which records?</label>
-            <select id="dl-month" value={month} onChange={(e) => { setMonth(e.target.value); setNote('') }}>
-              {months.map(([m, label]) => <option key={m} value={m}>{label}</option>)}
-              <option value="all">All records</option>
-            </select>
-            <small className="muted">A month uses the {dateLabel}.</small>
-            {note ? <p className="err">{note}</p> : null}
-            <div className="dialog-actions">
-              <button className="btn btn-light" type="button" onClick={() => setOpen(false)} disabled={busy}>Cancel</button>
-              <button className="btn btn-primary" type="button" onClick={go} disabled={busy}>
-                {busy ? <Loader2 size={15} className="spin" /> : <Download size={15} />} Download
-              </button>
-            </div>
-          </div>
-        </Modal>
-      ) : null}
-    </>
-  )
-}
-
 const yes = (b: boolean | undefined) => (b ? 'Yes' : 'No')
 
 export function IntakePage() {
@@ -551,13 +546,13 @@ export function AdoptedPage() {
           }
         }} />
       </div>
-      <p className="page-sub">Dogs that have been adopted.</p>
-      <DogTable list={dogs} onChanged={load} extra={(d) => <button className="btn btn-ghost" type="button" onClick={() => confirm({
+      <p className="page-sub">Dogs that have been adopted. Use “Register owner” to add the adopter to Pet Owners and give the dog an Animal Registration No.</p>
+      <DogTable list={dogs} onChanged={load} extra={(d) => <><Link className="btn btn-ghost" to={`/ops/owners/new?dog=${d.id}`}>Register owner</Link><button className="btn btn-ghost" type="button" onClick={() => confirm({
         title: `Make ${d.name} available again?`,
         body: `${d.name} goes back to the Pet Register and the adoption list.`,
         confirmLabel: 'Make available',
         action: () => restore(d.id),
-      })}>Back to available</button>} />
+      })}>Back to available</button></>} />
       {dialog}
     </div>
   )
@@ -951,6 +946,8 @@ export function DogEditPage() {
           {saving ? <><Loader2 size={17} className="spin" /> {file ? 'Uploading photo and saving…' : 'Saving…'}</> : isNew ? (isIntake ? 'Add to Intake' : 'Add dog') : 'Save changes'}
         </button>
       </form>
+      {intakeId ? <div className="service-wrap"><ServiceLog intakeId={intakeId} name={dog.name || 'this dog'} /></div> : null}
+      {!isNew && !intakeId && id ? <div className="service-wrap"><ServiceLog dogId={id} name={dog.name || 'this dog'} /></div> : null}
       {intakeId && isAdmin ? (
         <div className="danger-zone">
           <div>

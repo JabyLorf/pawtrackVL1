@@ -197,3 +197,70 @@ export const ADD_STATUSES: DogStatus[] = ['Available', 'Under Treatment']
 export const AGES: DogAge[] = ['Puppy', 'Young Adult', 'Adult', 'Senior']
 export const SEXES: DogSex[] = ['Female', 'Male']
 export const SIZES: DogSize[] = ['Small', 'Medium', 'Large']
+
+// ---------------------------------------------------------------------------
+// Pet owner registration (Ormoc City Veterinary Office format) and
+// vaccination & service records.
+// ---------------------------------------------------------------------------
+export type Barangay = { no: number; name: string; code: string }
+
+export type PetOwner = {
+  id: string
+  full_name: string
+  age: number | null
+  gender: '' | 'Male' | 'Female'
+  phone: string
+  barangay: string
+  purok: string
+  street: string
+  notes: string
+  adoption_id: string | null
+  registered_at: string
+  created_at: string
+}
+
+export type Species = 'Dog' | 'Cat'
+
+export type Pet = {
+  id: string
+  owner_id: string
+  reg_no: string
+  name: string
+  species: Species
+  sex: 'Male' | 'Female'
+  age: string
+  birthday: string | null
+  color: string
+  breed: string
+  microchip: string
+  spayed: boolean
+  dog_id: string | null
+  registered_at: string
+  created_at: string
+}
+
+export const SERVICE_TYPES = [
+  'Anti-rabies vaccine', '5-in-1 vaccine', 'Other vaccine', 'Deworming',
+  'Spay / neuter', 'Check-up', 'Treatment', 'Grooming', 'Other',
+] as const
+export type ServiceType = (typeof SERVICE_TYPES)[number]
+
+/** How long until the next dose is usually due, in days (used to suggest a date). */
+export const SERVICE_REPEAT_DAYS: Partial<Record<ServiceType, number>> = {
+  'Anti-rabies vaccine': 365,
+  '5-in-1 vaccine': 365,
+  Deworming: 90,
+}
+
+export type VetService = {
+  id: string
+  dog_id: string | null
+  intake_id: string | null
+  pet_id: string | null
+  service: ServiceType
+  given_on: string
+  next_due: string | null
+  given_by: string
+  notes: string
+  created_at: string
+}

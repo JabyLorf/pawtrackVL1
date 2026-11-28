@@ -959,3 +959,74 @@ a .avatar, a:has(> .avatar) { text-decoration: none; }
 .download-dialog .auth-icon, .download-dialog h2, .download-dialog .auth-sub { justify-self: center; text-align: center; }
 .download-dialog label { font-weight: 600; font-size: .9rem; margin-top: .4rem; }
 .download-dialog .dialog-actions { margin-top: .6rem; }
+
+/* Pet owner registration & vaccination / service records */
+.brgy-filter { width: auto; min-width: 170px; }
+.owner-list { display: grid; gap: 10px; }
+.owner-card { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); color: var(--ink); text-decoration: none; }
+.owner-card:hover { border-color: var(--line-strong); box-shadow: var(--shadow); }
+.owner-icon { display: grid; place-items: center; width: 38px; height: 38px; flex-shrink: 0; border-radius: 10px; background: var(--brand-light); color: var(--brand); }
+.owner-main { display: grid; gap: 3px; flex: 1; min-width: 0; }
+.owner-pets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.pet-chip { display: inline-flex; align-items: center; gap: 6px; font-size: .82rem; padding: 3px 9px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); }
+.pet-chip code, .reg-no { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .78rem; color: var(--brand-dark); background: var(--brand-light); padding: 1px 6px; border-radius: 6px; }
+.owner-date { white-space: nowrap; }
+.form-h { font-size: 1rem; margin: 0 0 8px; }
+.flash.info { display: block; }
+.service-wrap { max-width: 720px; margin-top: 16px; }
+.service-log h3 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.service-log.compact { box-shadow: none; margin-top: 10px; background: var(--bg); }
+.service-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.service-form { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 12px; background: var(--surface); }
+.service-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.service-list li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.service-list li:first-child { border-top: 0; }
+.service-main { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.service-main small { font-size: .82rem; overflow-wrap: anywhere; }
+.pets-panel { max-width: 720px; margin-top: 16px; }
+.pet-list { list-style: none; margin: 0; padding: 0; }
+.pet-list > li { padding: 10px 0; border-top: 1px solid var(--line); }
+.pet-list > li:first-child { border-top: 0; }
+.pet-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.pet-main { display: grid; gap: 3px; min-width: 0; }
+.pet-main small { font-size: .82rem; }
+.pet-dialog .form-grid, .record-dialog { text-align: left; }
+.record-dialog { display: grid; gap: 10px; }
+.record-dialog .link { justify-self: start; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: #eef1f0; border-radius: 12px; }
+.seg-btn { border: 0; border-radius: 9px; padding: 8px 6px; background: transparent; font-weight: 600; font-size: .88rem; color: var(--ink-soft); }
+.seg-btn.on { background: var(--surface); color: var(--brand-dark); box-shadow: var(--shadow-sm); }
+.pick-row { text-align: left; border: 0; background: none; padding: 10px; border-radius: 8px; color: var(--ink); font-size: .92rem; }
+.pick-row:hover { background: var(--brand-light); }
+.muted.small, .small { font-size: .8rem; }
+.notes-cell { max-width: 280px; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .brgy-filter { flex: 1; min-width: 0; }
+  .owner-date { display: none; }
+}
+
+/* Dashboard: decision support */
+.decision { margin-bottom: 20px; }
+.decision h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
+.decision-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; }
+.insights { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; align-content: start; }
+.insight { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; font-size: .92rem; border: 1px solid var(--line); background: var(--bg); }
+.insight.warn { background: var(--accent-light); border-color: #f6d79b; color: #6b4708; }
+.insight.ok { background: var(--brand-light); border-color: #bfe0db; color: var(--brand-dark); }
+.insight .link { white-space: nowrap; font-weight: 600; color: inherit; text-decoration: underline; }
+.trend { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.trend-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: .9rem; }
+.legend { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-left: 6px; }
+.legend i.arrived, .bar-v.arrived { background: #f59e0b; }
+.legend i.adopted, .bar-v.adopted { background: var(--brand); }
+.trend-bars { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; height: 140px; margin-top: 12px; align-items: end; }
+.trend-col { display: grid; grid-template-rows: 1fr auto; height: 100%; text-align: center; gap: 4px; }
+.trend-col small { font-size: .74rem; color: var(--muted); }
+.trend-pair { display: flex; align-items: flex-end; justify-content: center; gap: 3px; height: 100%; }
+.bar-v { width: 40%; max-width: 18px; min-height: 2px; border-radius: 4px 4px 0 0; color: #fff; font-size: 10px; font-weight: 700; display: flex; justify-content: center; align-items: flex-start; padding-top: 2px; }
+.trend-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.trend-stats div { display: grid; padding: 8px 10px; border-radius: 8px; background: var(--bg); }
+.trend-stats b { font-size: 1.15rem; }
+.trend-stats small { font-size: .76rem; color: var(--muted); }
+@media (max-width: 900px) { .decision-grid { grid-template-columns: 1fr; } }
