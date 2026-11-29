@@ -157,7 +157,7 @@ export function OpsLayout() {
             <div className="muted">{new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div>
           </header>
         ) : null}
-        <Outlet />
+        <div className="page-fade" key={location.pathname}><Outlet /></div>
       </div>
       {compact ? (
         <nav className="bottom-nav" aria-label="Staff">

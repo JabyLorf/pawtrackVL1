@@ -1,3 +1,4 @@
+import { KeyboardAware } from './components/KeyboardAware'
 import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import { DeviceProvider } from './context/DeviceContext'
@@ -28,6 +29,7 @@ function Root() {
   return (
     <>
       <AppBackHandler />
+      <KeyboardAware />
       <Outlet />
     </>
   )

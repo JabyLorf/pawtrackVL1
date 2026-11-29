@@ -238,8 +238,12 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--b
   display: grid; place-items: center; padding: 20px;
 }
 .dog-peek, .adopt-card {
-  width: min(920px, 100%); background: var(--surface); border-radius: 18px; overflow: hidden;
-  max-height: 90vh; display: flex; flex-direction: column; box-shadow: var(--shadow-lg);
+  width: min(920px, 100%); background: var(--surface); border-radius: 18px;
+  /* Scroll inside the window when it is taller than the screen (small phones,
+     keyboard open), so its buttons can always be reached. */
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  max-height: 90vh; max-height: 90dvh; display: flex; flex-direction: column; box-shadow: var(--shadow-lg);
+  animation: sheet-in .22s ease-out backwards;
 }
 .adopt-card { width: min(540px, 100%); }
 .create-head {
@@ -566,7 +570,7 @@ fieldset.plain:disabled { opacity: .65; }
   .kpi .n { font-size: 1.3rem; }
   .dog-grid { grid-template-columns: 1fr 1fr; gap: .75rem; }
   .modal { padding: 0; align-items: flex-end; }
-  .dog-peek, .adopt-card { max-height: 92vh; border-radius: 18px 18px 0 0; }
+  .dog-peek, .adopt-card { max-height: 92vh; max-height: 92dvh; border-radius: 18px 18px 0 0; animation-name: sheet-up; }
   .person { flex-wrap: wrap; }
   .person .inline { width: 100%; padding-left: 52px; }
   .pw-rules { grid-template-columns: 1fr; }
@@ -985,3 +989,47 @@ a .avatar, a:has(> .avatar) { text-decoration: none; }
 .trend-stats b { font-size: 1.15rem; }
 .trend-stats small { font-size: .76rem; color: var(--muted); }
 @media (max-width: 900px) { .decision-grid { grid-template-columns: 1fr; } }
+
+
+/* ---------------------------------------------------------------------------
+   Motion: page transitions, pop-up windows, and the keyboard on phones
+   --------------------------------------------------------------------------- */
+/* Each page fades and rises in. "backwards" keeps the start state only until the
+   animation begins and leaves no transform afterwards, so fixed pop-ups inside
+   the page are still placed against the screen. */
+.page-anim { flex: 1 0 auto; display: flex; flex-direction: column; animation: page-in .32s cubic-bezier(.2, .7, .2, 1) backwards; }
+.page-fade { animation: page-in .28s cubic-bezier(.2, .7, .2, 1) backwards; }
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+.modal { animation: fade-in .18s ease-out backwards; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* The buttons of a pop-up form stay visible at the bottom while its content scrolls. */
+.adopt-card .dialog > .dialog-actions,
+.adopt-card form.dialog > .dialog-actions {
+  position: sticky; bottom: 0; z-index: 2; background: var(--surface);
+  margin: 1rem -1.5rem -1.5rem; padding: 12px 1.5rem calc(12px + env(safe-area-inset-bottom));
+  box-shadow: 0 -1px 0 var(--line);
+}
+/* Leave room so a focused field is not hidden under the sticky buttons. */
+.adopt-card input, .adopt-card textarea, .adopt-card select { scroll-margin-bottom: 96px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .page-anim, .page-fade, .modal, .dog-peek, .adopt-card { animation: none; }
+}
+
+/* About page: map of the shelter */
+.about-map { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 0; margin-top: 1.5rem; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow); }
+.about-map-info { padding: 1.5rem 1.6rem; display: flex; flex-direction: column; gap: .5rem; justify-content: center; }
+.about-map-info h3 { margin: 0 0 .2rem; font-size: 1.25rem; }
+.about-map-info p { margin: 0; }
+.about-map-line { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); }
+.about-map-line svg { color: var(--brand); flex-shrink: 0; }
+.about-map-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .6rem; }
+.about-map-frame { width: 100%; height: 100%; min-height: 340px; border: 0; display: block; background: var(--brand-light); }
+@media (max-width: 760px) {
+  .about-map { grid-template-columns: 1fr; }
+  .about-map-frame { min-height: 280px; order: -1; }
+  .about-map-actions .btn { flex: 1 1 100%; justify-content: center; }
+}

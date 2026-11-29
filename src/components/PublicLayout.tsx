@@ -126,7 +126,7 @@ export function PublicLayout({ children, noFooter }: { children: ReactNode; noFo
           {showAppLinks ? <GetAppButtons className="btn btn-light btn-sm" both /> : null}
         </div>
       </aside>
-      {children}
+      <div className="page-anim" key={location.pathname}>{children}</div>
       {noFooter ? null : <footer className="site-footer">
         <div className="container">
           <div>

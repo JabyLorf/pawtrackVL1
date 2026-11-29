@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase'
 import { PublicLayout } from '../components/PublicLayout'
 import { Modal } from '../components/Modal'
 import { useLeaveGuard } from '../components/useLeaveGuard'
-import { ArrowLeft, ArrowRight, CheckCircle2, Circle, ClipboardList, Download, HandCoins, HeartHandshake, Loader2, Package, Search, Send, Smartphone, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CheckCircle2, Circle, ClipboardList, Clock, Download, ExternalLink, HandCoins, HeartHandshake, Loader2, MapPin, Navigation, Package, Search, Send, Smartphone, Users } from 'lucide-react'
 import { GetAppButtons } from '../components/IosInstall'
 import { showAppLinks } from '../lib/app'
 
@@ -480,6 +480,10 @@ const PAWTRACK_FEATURES: Array<[typeof Search, string, string]> = [
   [ClipboardList, 'Help the staff', 'Shelter staff keep every dog\'s intake, health, adoption and records in one place.'],
 ]
 
+// Ormoc Strays Oasis on Google Maps (Brgy. Cagbuhangin, Ormoc City; plus code 4H2M+MQ4).
+const SHELTER_LAT = 11.1016479
+const SHELTER_LNG = 124.5844399
+
 export function AboutPage() {
   return (
     <PublicLayout>
@@ -505,6 +509,26 @@ export function AboutPage() {
                 <p>Dozens of rescued dogs live here while they heal. Each one is fed, treated, vaccinated and loved by our volunteers until the day they go home with a new family.</p>
               </div>
             </article>
+          </div>
+          <div className="about-map">
+            <div className="about-map-info">
+              <p className="kicker">Find us</p>
+              <h3>Ormoc City Dog Pound</h3>
+              <p className="about-map-line"><MapPin size={17} /> Brgy. Cagbuhangin, Ormoc City, Leyte</p>
+              <p className="about-map-line"><Clock size={17} /> Open every day · 9 AM to 10 PM</p>
+              <p className="muted">Visitors and adopters are welcome. Message us first if you are coming to meet a specific dog.</p>
+              <div className="about-map-actions">
+                <a className="btn btn-primary" href={`https://www.google.com/maps/dir/?api=1&destination=${SHELTER_LAT},${SHELTER_LNG}`} target="_blank" rel="noreferrer"><Navigation size={16} /> Get directions</a>
+                <a className="btn btn-light" href="https://www.google.com/maps/search/?api=1&query=Ormoc+Strays+Oasis" target="_blank" rel="noreferrer"><ExternalLink size={16} /> Open in Google Maps</a>
+              </div>
+            </div>
+            <iframe
+              className="about-map-frame"
+              title="Map: Ormoc Strays Oasis, Brgy. Cagbuhangin, Ormoc City"
+              src={`https://maps.google.com/maps?q=Ormoc+Strays+Oasis&ll=${SHELTER_LAT},${SHELTER_LNG}&z=16&output=embed`}
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+            />
           </div>
         </div>
       </section>
