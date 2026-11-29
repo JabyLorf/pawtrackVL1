@@ -33,7 +33,7 @@ const env = () => ({
   ADMIN_EMAIL: (Deno.env.get('ADMIN_EMAIL') || 'pawtrackoso@gmail.com').trim(),
   GMAIL_APP_PASSWORD: (Deno.env.get('GMAIL_APP_PASSWORD') || '').replace(/\s+/g, ''),
   RESEND_API_KEY: (Deno.env.get('RESEND_API_KEY') || '').trim(),
-  SITE_URL: (Deno.env.get('SITE_URL') || '').trim().replace(/\/$/, ''),
+  SITE_URL: (Deno.env.get('SITE_URL') || 'https://pawtrackoso.com').trim().replace(/\/$/, ''),
 })
 
 const KIND_LABEL: Record<string, string> = {
