@@ -7,13 +7,15 @@ import { ago, calendarDaysSince, dogMatches, localDate, inCare, isListed, peso, 
 import type { Activity, Adoption, Dog, DogStatus, Donation, InboxMessage, Profile } from '../types'
 import { ADD_STATUSES, AGES, INTAKE_REASONS, SEXES, SIZES, type Intake, type IntakeReason } from '../types'
 import { DogPeek } from '../components/DogPeek'
+import { SquareCropper } from '../components/SquareCropper'
+import { SummaryReport } from '../components/SummaryReport'
 import { DogPhoto } from '../components/DogCard'
 import { useDevice } from '../context/DeviceContext'
 import { useAuth } from '../context/AuthContext'
 import { Modal } from '../components/Modal'
 import { ConfirmDialog, useConfirm } from '../components/ConfirmDialog'
 import { useLeaveGuard } from '../components/useLeaveGuard'
-import { ClipboardList, HandCoins, Lightbulb, Package, HeartHandshake, Inbox, PawPrint, Stethoscope, Syringe, Tag, UserCheck, UserX, X, Reply, Users, Check, Loader2, Send, Trash2, RotateCcw, Plus, CheckCircle2, Image as ImageIcon, Pencil } from 'lucide-react'
+import { ClipboardList, FileBarChart, HandCoins, Lightbulb, Package, HeartHandshake, Inbox, PawPrint, Stethoscope, Syringe, Tag, UserCheck, UserX, X, Reply, Users, Check, Loader2, Send, Trash2, RotateCcw, Plus, CheckCircle2, Image as ImageIcon, Pencil } from 'lucide-react'
 
 function Kpi({ icon, n, l, tone, to }: { icon: ReactNode; n: ReactNode; l: string; tone?: 'warn' | 'muted'; to?: string }) {
   const cls = 'kpi' + (tone ? ' ' + tone : '') + (to ? ' kpi-link' : '')
@@ -34,6 +36,7 @@ export function DashboardPage() {
   const [unread, setUnread] = useState(0)
   const [log, setLog] = useState<Activity[]>([])
   const [openIntakes, setOpenIntakes] = useState<Intake[]>([])
+  const [showSummary, setShowSummary] = useState(false)
 
   useEffect(() => {
     supabase.from('intakes').select('*').is('moved_at', null).then(({ data }) => setOpenIntakes((data as Intake[]) || []))
@@ -88,8 +91,12 @@ export function DashboardPage() {
 
   return (
     <div>
-      <h1 className="page-h1">Dashboard</h1>
+      <div className="page-head-row">
+        <h1 className="page-h1">Dashboard</h1>
+        <button className="btn btn-primary btn-sm" type="button" onClick={() => setShowSummary(true)}><FileBarChart size={16} /> Summary report</button>
+      </div>
       <p className="page-sub">A quick look at the shelter today.</p>
+      {showSummary ? <SummaryReport onClose={() => setShowSummary(false)} /> : null}
       <div className="kpi-grid">
         <Kpi icon={<PawPrint size={18} />} n={care.length} l="Dogs in care" to="/ops/dogs" />
         <Kpi icon={<Tag size={18} />} n={available} l="Available for adoption" to="/ops/dogs" />
@@ -699,7 +706,7 @@ export function DogEditPage() {
   const [kind, setKind] = useState<'adoption' | 'intake'>(intakeId || search.get('kind') === 'intake' ? 'intake' : 'adoption')
   const isIntake = kind === 'intake'
   const [intake, setIntake] = useState({
-    reason: 'Under treatment' as IntakeReason,
+    reason: 'Surrendered' as IntakeReason,
     found_at: '',
     rescued_by: '',
     notes: '',
@@ -711,6 +718,11 @@ export function DogEditPage() {
     temperament: '', story: '',
   })
   const [file, setFile] = useState<File | null>(null)
+  // The photo as picked (kept so it can be cropped again) and the cropped preview.
+  const [rawPhoto, setRawPhoto] = useState<File | null>(null)
+  const [cropping, setCropping] = useState(false)
+  const [preview, setPreview] = useState('')
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
   const [error, setError] = useState('')
   const [pups, setPups] = useState<Dog[]>([])
   const [pupName, setPupName] = useState('')
@@ -883,13 +895,36 @@ export function DogEditPage() {
             </label>
             <label className={'kind-opt' + (isIntake ? ' on' : '')}>
               <input type="radio" name="kind" checked={isIntake} onChange={() => setKind('intake')} />
-              <span><b>Intake</b><small>Just arrived, injured, sick or in quarantine. Staff only, not for adoption yet.</small></span>
+              <span><b>Intake</b><small>Just arrived: surrendered, caught, reported, behavior or sick. Staff only, not for adoption yet.</small></span>
             </label>
           </div>
         ) : null}
-        {dog.photo_url ? <img src={dog.photo_url} alt="" style={{ width: 160, aspectRatio: '1', objectFit: 'cover', borderRadius: 12 }} /> : null}
         <label>Photo</label>
-        <input type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+        <div className="photo-pick">
+          {preview || dog.photo_url ? <img className="photo-pick-img" src={preview || dog.photo_url} alt="" /> : <span className="photo-pick-img empty"><ImageIcon size={28} /></span>}
+          <div className="photo-pick-actions">
+            <label className="btn btn-light btn-sm photo-pick-btn">
+              <ImageIcon size={15} /> {preview || dog.photo_url ? 'Change photo' : 'Choose photo'}
+              <input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setRawPhoto(f); setCropping(true) } }} />
+            </label>
+            {rawPhoto ? <button className="btn btn-ghost btn-sm" type="button" onClick={() => setCropping(true)}><Pencil size={14} /> Crop again</button> : null}
+            <small className="muted">Photos are cropped to a square (1:1).</small>
+          </div>
+        </div>
+        {cropping && rawPhoto ? (
+          <Modal onClose={() => setCropping(false)}>
+            <div className="dialog">
+              <SquareCropper
+                file={rawPhoto}
+                size={1024}
+                fileName="dog.jpg"
+                title="Crop the dog's photo"
+                onCancel={() => setCropping(false)}
+                onDone={(cropped) => { setFile(cropped); setPreview(URL.createObjectURL(cropped)); setCropping(false) }}
+              />
+            </div>
+          </Modal>
+        ) : null}
         <div className="form-grid">
           <div><label>Name *</label><input value={dog.name || ''} onChange={(e) => setDog({ ...dog, name: e.target.value })} /></div>
           {isIntake ? (
@@ -1023,6 +1058,7 @@ export function AdoptionsPage() {
   const [rows, setRows] = useState<(Adoption & { dogs?: { name: string } | null })[]>([])
   const [peek, setPeek] = useState<Adoption | null>(null)
   const [idUrl, setIdUrl] = useState('')
+  const [q, setQ] = useState('')
 
   async function load() {
     const { data } = await supabase.from('adoptions').select('*, dogs(name)').order('created_at', { ascending: false })
@@ -1135,9 +1171,16 @@ export function AdoptionsPage() {
     )
   }
 
-  const pending = rows.filter((a) => a.status === 'pending')
-  const approved = rows.filter((a) => a.status === 'approved')
-  const rejected = rows.filter((a) => a.status === 'rejected')
+  // Search by adopter name, contact number (spaces and dashes ignored), e-mail or dog.
+  const term = q.trim().toLowerCase()
+  const digits = term.replace(/\D/g, '')
+  const found = term ? rows.filter((a) =>
+    [a.applicant, a.email, a.dogs?.name, a.address].some((v) => (v || '').toLowerCase().includes(term))
+    || (digits.length >= 3 && (a.phone || '').replace(/\D/g, '').includes(digits))) : rows
+  const pending = found.filter((a) => a.status === 'pending')
+  const approved = found.filter((a) => a.status === 'approved')
+  const rejected = found.filter((a) => a.status === 'rejected')
+  const none = term ? 'No matches.' : ''
 
   return (
     <div>
@@ -1154,12 +1197,16 @@ export function AdoptionsPage() {
           }
         }} />
       </div>
+      <div className="staff-toolbar">
+        <input className="staff-search" type="search" placeholder="Search by adopter name, contact number, e-mail or dog" value={q} onChange={(e) => setQ(e.target.value)} />
+        {term ? <span className="muted small">{found.length} of {rows.length} application{rows.length === 1 ? '' : 's'}</span> : null}
+      </div>
       <h3 className="table-h">Pending</h3>
-      {table(pending, true, 'No pending applications.')}
+      {table(pending, true, none || 'No pending applications.')}
       <h3 className="table-h">Approved</h3>
-      {table(approved, false, 'No approved adoptions yet.')}
+      {table(approved, false, none || 'No approved adoptions yet.')}
       <h3 className="table-h">Rejected</h3>
-      {table(rejected, false, 'No rejected applications.')}
+      {table(rejected, false, none || 'No rejected applications.')}
       {peek ? (
         <Modal onClose={() => setPeek(null)}>
           <div className="create-head"><b>Adoption application</b><button className="chat-x" type="button" onClick={() => setPeek(null)} aria-label="Close"><X size={18} /></button></div>
@@ -1367,7 +1414,22 @@ export function DonationsPage() {
 
   return (
     <div>
-      <h1 className="page-h1">Donations</h1>
+      <div className="page-head-row">
+        <h1 className="page-h1">Donations</h1>
+        <DownloadButton name="pawtrack-donations" dateLabel="date the donation was sent" build={async (month) => {
+          const { data } = await supabase.from('donations').select('*, dogs(name)').order('created_at', { ascending: false })
+          const list = ((data as (Donation & { dogs?: { name: string } | null })[]) || []).filter((x) => !month || monthOf(x.created_at) === month)
+          return {
+            headers: ['Date sent', 'Type', 'Donor', 'Email', 'Phone', 'Amount (PHP)', 'Method', 'Reference no.', 'Purpose', 'Items (food & supplies)', 'Drop off / pick up', 'Preferred date', 'For dog', 'Message', 'Status', 'Decided on'],
+            rows: list.map((x) => {
+              const goods = x.method === 'In-kind Donation'
+              return [isoDay(x.created_at), goods ? 'Food & supplies' : 'Money', x.anonymous ? 'Anonymous' : x.name, x.email, x.phone || '', goods && !Number(x.amount) ? '' : Number(x.amount).toFixed(2),
+                goods ? '' : x.method, x.reference_no, goods ? '' : x.purpose, x.items || '', x.delivery || '', isoDay(x.preferred_date), x.dogs?.name || '', x.message,
+                x.status === 'confirmed' ? 'Confirmed' : x.status === 'rejected' ? 'Rejected' : 'Pending', isoDay(x.decided_at)]
+            }),
+          }
+        }} />
+      </div>
       <p className="page-sub">Check each donation against GCash or the bank before confirming. Only confirmed donations count in the total.</p>
       {flash ? <Flash text={flash} onClose={() => setFlash('')} /> : null}
       <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>

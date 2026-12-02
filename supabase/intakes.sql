@@ -18,8 +18,8 @@ create table if not exists public.intakes (
   color text not null default '',
   size public.dog_size not null default 'Medium',
   photo_url text not null default '',
-  reason text not null default 'Under treatment'
-    check (reason in ('Under treatment', 'Injured', 'Sick', 'Quarantine', 'Too young', 'Behavior assessment', 'Other')),
+  reason text not null default 'Surrendered'
+    check (reason in ('Surrendered', 'Caught', 'Reported', 'Behavior', 'Sick')),
   found_at text not null default '',
   rescued_by text not null default '',
   notes text not null default '',
@@ -115,3 +115,14 @@ $$;
 
 revoke execute on function public.finish_intake(uuid, text) from public, anon;
 grant execute on function public.finish_intake(uuid, text) to authenticated;
+
+-- Update (Dec 2026): intake reasons changed to Surrendered, Caught, Reported,
+-- Behavior, Sick. For a database created before this change, run:
+--   alter table public.intakes drop constraint if exists intakes_reason_check;
+--   update public.intakes set reason = case reason when 'Behavior assessment' then 'Behavior'
+--     when 'Sick' then 'Sick' when 'Injured' then 'Sick' when 'Under treatment' then 'Sick'
+--     when 'Quarantine' then 'Sick' else 'Reported' end
+--   where reason not in ('Surrendered', 'Caught', 'Reported', 'Behavior', 'Sick');
+--   alter table public.intakes alter column reason set default 'Surrendered';
+--   alter table public.intakes add constraint intakes_reason_check
+--     check (reason in ('Surrendered', 'Caught', 'Reported', 'Behavior', 'Sick'));

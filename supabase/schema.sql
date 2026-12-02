@@ -985,8 +985,8 @@ create table if not exists public.intakes (
   color text not null default '',
   size public.dog_size not null default 'Medium',
   photo_url text not null default '',
-  reason text not null default 'Under treatment'
-    check (reason in ('Under treatment', 'Injured', 'Sick', 'Quarantine', 'Too young', 'Behavior assessment', 'Other')),
+  reason text not null default 'Surrendered'
+    check (reason in ('Surrendered', 'Caught', 'Reported', 'Behavior', 'Sick')),
   found_at text not null default '',
   rescued_by text not null default '',
   notes text not null default '',

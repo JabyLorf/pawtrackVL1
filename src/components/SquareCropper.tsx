@@ -2,16 +2,19 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Loader2, ZoomIn, ZoomOut } from 'lucide-react'
 
 const VIEW = 280 // on-screen size of the square frame, in px
-const OUT = 512 // saved photo size, in px
+const OUT = 512 // default saved photo size, in px
 
 /**
  * Crop a photo to a 1:1 square: drag to move, slider (or pinch / wheel) to zoom.
- * Calls onDone with a 512×512 JPEG.
+ * Calls onDone with a square JPEG (512×512 unless `size` is given).
  */
-export function SquareCropper({ file, onCancel, onDone }: {
+export function SquareCropper({ file, onCancel, onDone, size = OUT, fileName = 'profile.jpg', title }: {
   file: File
   onCancel: () => void
   onDone: (cropped: File) => void
+  size?: number
+  fileName?: string
+  title?: string
 }) {
   const [url, setUrl] = useState('')
   const [img, setImg] = useState<HTMLImageElement | null>(null)
@@ -99,20 +102,20 @@ export function SquareCropper({ file, onCancel, onDone }: {
     setBusy(true)
     const scale = base * zoom
     const canvas = document.createElement('canvas')
-    canvas.width = OUT
-    canvas.height = OUT
+    canvas.width = size
+    canvas.height = size
     const ctx = canvas.getContext('2d')!
     ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(img, -pos.x / scale, -pos.y / scale, VIEW / scale, VIEW / scale, 0, 0, OUT, OUT)
+    ctx.drawImage(img, -pos.x / scale, -pos.y / scale, VIEW / scale, VIEW / scale, 0, 0, size, size)
     const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.9))
     setBusy(false)
     if (!blob) { setError("The photo couldn't be cropped. Please try another one."); return }
-    onDone(new File([blob], 'profile.jpg', { type: 'image/jpeg' }))
+    onDone(new File([blob], fileName, { type: 'image/jpeg' }))
   }
 
   return (
     <div className="cropper">
-      <h2>Crop your photo</h2>
+      <h2>{title || 'Crop your photo'}</h2>
       <p className="auth-sub">Drag to move it. Zoom with the slider{'ontouchstart' in window ? ' or pinch' : ''}.</p>
       {error ? <p className="err">{error}</p> : (
         <div

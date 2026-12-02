@@ -109,7 +109,7 @@ export type Dog = {
   died_at: string | null
 }
 
-export const INTAKE_REASONS = ['Under treatment', 'Injured', 'Sick', 'Quarantine', 'Too young', 'Behavior assessment', 'Other'] as const
+export const INTAKE_REASONS = ['Surrendered', 'Caught', 'Reported', 'Behavior', 'Sick'] as const
 export type IntakeReason = (typeof INTAKE_REASONS)[number]
 
 /** A dog that just arrived and can't be adopted yet (staff only). */

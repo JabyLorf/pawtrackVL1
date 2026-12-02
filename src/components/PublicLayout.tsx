@@ -5,6 +5,7 @@ import { Bell, Clock, HandHeart, MessageCircle, Newspaper, Users, Home, Info, La
 import { showAppLinks } from '../lib/app'
 import { GetAppButtons } from './IosInstall'
 import { useSignOut } from './useSignOut'
+import { NotificationMenu } from './NotificationMenu'
 import { Avatar } from './Avatar'
 import { useUnread } from './useUnread'
 
@@ -51,19 +52,36 @@ export function PublicLayout({ children, noFooter }: { children: ReactNode; noFo
   )
 
   const badge = (n: number) => (n ? <span className="hdr-badge">{n > 99 ? '99+' : n}</span> : null)
-  const alerts = profile && profile.status === 'active' ? (
+  const member = profile && profile.status === 'active' ? profile : null
+  const onNotes = location.pathname.startsWith('/community/notifications')
+
+  // Phones: a bar under the header with Feed, Messages, Notifications and Profile.
+  const alertsBar = member ? (
+    <nav className="alerts-bar" aria-label="Community">
+      <NavLink className={({ isActive }) => 'bar-item' + (isActive ? ' on' : '')} to="/community" end>
+        <Newspaper size={20} /><span>Feed</span>
+      </NavLink>
+      <NavLink className={({ isActive }) => 'bar-item' + (isActive ? ' on' : '')} to="/messages" aria-label={`Messages${unread.chats ? `, ${unread.chats} unread` : ''}`}>
+        <span className="bar-icon"><MessageCircle size={20} />{badge(unread.chats)}</span><span>Messages</span>
+      </NavLink>
+      <NavLink className={({ isActive }) => 'bar-item' + (isActive ? ' on' : '')} to="/community/notifications" aria-label={`Notifications${unread.notifications ? `, ${unread.notifications} new` : ''}`}>
+        <span className="bar-icon"><Bell size={20} />{badge(unread.notifications)}</span><span>Notifications</span>
+      </NavLink>
+      <NavLink className={({ isActive }) => 'bar-item' + (isActive ? ' on' : '')} to={`/community/u/${member.username}`}>
+        <Avatar src={member.avatar_url} name={member.display_name} size={22} /><span>Profile</span>
+      </NavLink>
+    </nav>
+  ) : null
+
+  // Wide screens: Messages, Notifications (drop-down) and Profile in the menu bar.
+  const alerts = member ? (
     <>
-      <NavLink className={({ isActive }) => 'nav-icon feed-icon' + (isActive ? ' on' : '')} to="/community" end aria-label="Community feed" title="Feed">
-        <Newspaper size={20} />
-      </NavLink>
-      <NavLink className={({ isActive }) => 'nav-icon' + (isActive ? ' on' : '')} to="/community/notifications" aria-label={`Notifications${unread.notifications ? `, ${unread.notifications} new` : ''}`}>
-        <Bell size={20} />{badge(unread.notifications)}
-      </NavLink>
-      <NavLink className={({ isActive }) => 'nav-icon' + (isActive ? ' on' : '')} to="/messages" aria-label={`Messages${unread.chats ? `, ${unread.chats} unread` : ''}`}>
+      <NavLink className={({ isActive }) => 'nav-icon' + (isActive ? ' on' : '')} to="/messages" aria-label={`Messages${unread.chats ? `, ${unread.chats} unread` : ''}`} title="Messages">
         <MessageCircle size={20} />{badge(unread.chats)}
       </NavLink>
-      <NavLink className={({ isActive }) => 'nav-icon nav-me' + (isActive ? ' on' : '')} to={`/community/u/${profile.username}`} aria-label="My profile" title="My profile">
-        <Avatar src={profile.avatar_url} name={profile.display_name} size={28} />
+      <NotificationMenu unread={unread.notifications} active={onNotes} />
+      <NavLink className={({ isActive }) => 'nav-icon nav-me' + (isActive ? ' on' : '')} to={`/community/u/${member.username}`} aria-label="My profile" title="My profile">
+        <Avatar src={member.avatar_url} name={member.display_name} size={28} />
       </NavLink>
     </>
   ) : null
@@ -79,7 +97,6 @@ export function PublicLayout({ children, noFooter }: { children: ReactNode; noFo
               <small>Ormoc Strays Oasis</small>
             </span>
           </button>
-          {alerts ? <div className="nav-alerts phone-only">{alerts}</div> : null}
           <button
             className="nav-toggle"
             type="button"
@@ -98,6 +115,7 @@ export function PublicLayout({ children, noFooter }: { children: ReactNode; noFo
             {account}
           </nav>
         </div>
+        {alertsBar}
       </header>
       <div className={'drawer-backdrop' + (open ? ' open' : '')} onClick={() => setOpen(false)} aria-hidden="true" />
       <aside id="site-drawer" className={'site-drawer' + (open ? ' open' : '')} aria-label="Menu" aria-hidden={!open} inert={!open}>
