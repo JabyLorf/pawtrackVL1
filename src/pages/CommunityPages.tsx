@@ -170,7 +170,7 @@ function PostCard({ post, onChange, full, onOpenDog, onFollowed }: {
           <small className="post-sub"><Link to={`/community/u/${post.username}`}>@{post.username}</Link> · <Link to={`/community/p/${post.id}`}>{ago(post.created_at)}</Link></small>
         </div>
         {canPost && !mine ? (
-          <button className="icon-btn" type="button" aria-label="Report post" title="Report" onClick={() => setReporting(true)}><Flag size={16} /></button>
+          <button className="report-btn" type="button" aria-label="Report post" title="Report this post" onClick={() => setReporting(true)}><Flag size={14} /> Report</button>
         ) : null}
         {canDelete ? (
           <button className="icon-btn" type="button" aria-label="Delete post" onClick={() => confirm({

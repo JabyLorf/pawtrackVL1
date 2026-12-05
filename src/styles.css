@@ -641,6 +641,13 @@ fieldset.plain:disabled { opacity: .65; }
 .post-head > a { display: flex; }
 .post-who { display: grid; min-width: 0; flex: 1; }
 .post-who small a { color: var(--muted); text-decoration: none; font-size: .8rem; }
+/* Labelled, so people looking for "Report" find it (UAT: an icon alone was missed). */
+.report-btn {
+  display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; height: 34px; padding: 0 11px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted);
+  font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer;
+}
+.report-btn:hover { color: var(--danger); border-color: currentColor; }
 .post-sub { color: var(--muted); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .post-photo { background: #0b1513; display: flex; justify-content: center; }
 .post-photo img { width: 100%; max-height: 640px; object-fit: contain; display: block; }
