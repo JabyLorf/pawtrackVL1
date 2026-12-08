@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import {
+import { KeyRound,
   AtSign,
   BadgeCheck,
   Camera,
@@ -34,6 +34,7 @@ import { Modal } from '../components/Modal'
 import { Avatar } from '../components/Avatar'
 import { friendly, Name, share, Toast, useJoin } from '../components/CommunityUi'
 import { ReportDialog, type ReportKind } from '../components/ReportDialog'
+import { ChangePassword } from '../components/ChangePassword'
 import { ShareSheet } from '../components/ShareSheet'
 import { SquareCropper } from '../components/SquareCropper'
 import { DogPeek } from '../components/DogPeek'
@@ -82,7 +83,7 @@ function PostCard({ post, onChange, full, onOpenDog, onFollowed }: {
   full?: boolean
   onOpenDog?: (dogId: string) => void
 }) {
-  const { profile, canPost, isStaff } = useAuth()
+  const { profile, canPost, isAdmin } = useAuth()
   const join = useJoin()
   const navigate = useNavigate()
   const { confirm, dialog } = useConfirm()
@@ -144,7 +145,7 @@ function PostCard({ post, onChange, full, onOpenDog, onFollowed }: {
   }
 
   const mine = profile?.id === post.author_id
-  const canDelete = mine || isStaff
+  const canDelete = mine || isAdmin
   const long = post.body.length > 180 || post.body.split('\n').length > 3
 
   return (
@@ -353,7 +354,7 @@ export function CommunityPage() {
 
 export function PostPage() {
   const { id } = useParams()
-  const { profile, canPost, isStaff } = useAuth()
+  const { profile, canPost, isAdmin } = useAuth()
   const join = useJoin()
   const { confirm, dialog } = useConfirm()
   const [post, setPost] = useState<Post | null>(null)
@@ -430,7 +431,7 @@ export function PostPage() {
                     // A reply that starts with "@Name" (or an older "@username") shows the name as a link.
                     const tagged = reply ? comments.find((y) => x.body.startsWith(`@${y.display_name} `) || x.body.startsWith(`@${y.username} `)) : undefined
                     const tag = tagged ? (x.body.startsWith(`@${tagged.display_name} `) ? `@${tagged.display_name} ` : `@${tagged.username} `) : ''
-                    const canDelete = profile?.id === x.author_id || profile?.id === post.author_id || isStaff
+                    const canDelete = profile?.id === x.author_id || profile?.id === post.author_id || isAdmin
                     return (
                       <div className={'comment' + (reply ? ' reply' : '')} key={x.id}>
                         <Link to={`/community/u/${x.username}`}><Avatar src={x.avatar_url} name={x.display_name} size={reply ? 26 : 30} /></Link>
@@ -738,6 +739,7 @@ export function ProfilePage() {
   const [posts, setPosts] = useState<Post[]>([])
   const [list, setList] = useState<'followers' | 'following' | null>(null)
   const [editing, setEditing] = useState(false)
+  const [changingPw, setChangingPw] = useState(false)
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState('')
   const [reporting, setReporting] = useState(false)
@@ -818,6 +820,7 @@ export function ProfilePage() {
                         <button className="btn btn-light btn-sm" type="button" onClick={() => setEditing(true)}><Pencil size={15} /> Edit profile</button>
                         <button className="btn btn-primary btn-sm" type="button" onClick={() => navigate('/community/new')}><ImagePlus size={15} /> New post</button>
                         {isStaff ? <Link className="btn btn-light btn-sm" to="/ops">Staff desk</Link> : null}
+                        <button className="btn btn-light btn-sm" type="button" onClick={() => setChangingPw(true)}><KeyRound size={15} /> Change password</button>
                         <button className="btn btn-light btn-sm hide-phone" type="button" onClick={askSignOut}>Sign out</button>
                       </>
                     ) : (
@@ -863,6 +866,7 @@ export function ProfilePage() {
       {editing ? <EditProfile onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load() }} /> : null}
       {dialog}
       {signOutDialog}
+      {changingPw ? <ChangePassword onClose={() => setChangingPw(false)} /> : null}
       {reporting && user ? <ReportDialog kind="user" id={user.id} onClose={() => setReporting(false)} /> : null}
       <Toast text={toast} onDone={() => setToast('')} />
     </PublicLayout>

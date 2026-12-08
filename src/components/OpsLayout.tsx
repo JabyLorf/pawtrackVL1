@@ -7,6 +7,7 @@ import {
   HandCoins,
   HeartHandshake,
   Inbox,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -23,6 +24,7 @@ import { useAuth } from '../context/AuthContext'
 import { useDevice } from '../context/DeviceContext'
 import { supabase } from '../lib/supabase'
 import { useSignOut } from './useSignOut'
+import { ChangePassword } from './ChangePassword'
 
 export function OpsLayout() {
   const { profile, isStaff, isAdmin, loading } = useAuth()
@@ -36,14 +38,22 @@ export function OpsLayout() {
   const [donationsPending, setDonationsPending] = useState(0)
   const [openReports, setOpenReports] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [changingPw, setChangingPw] = useState(false)
 
   useEffect(() => {
     if (!isStaff) return
-    supabase.from('inbox_messages').select('id', { count: 'exact', head: true }).eq('read', false).then(({ count }) => setUnread(count || 0))
+    supabase.rpc('my_unread_inbox').then(({ data }) => setUnread(Number(data) || 0))
     supabase.from('adoptions').select('id', { count: 'exact', head: true }).eq('status', 'pending').then(({ count }) => setPending(count || 0))
     supabase.from('donations').select('id', { count: 'exact', head: true }).eq('status', 'pending').then(({ count }) => setDonationsPending(count || 0))
     supabase.from('reports').select('id', { count: 'exact', head: true }).eq('status', 'open').then(({ count }) => setOpenReports(count || 0))
   }, [isStaff, location.pathname])
+
+  // The Inbox marks messages read for this account; clear the badge right away.
+  useEffect(() => {
+    const clear = () => setUnread(0)
+    window.addEventListener('pawtrack:inbox-read', clear)
+    return () => window.removeEventListener('pawtrack:inbox-read', clear)
+  }, [])
 
   useEffect(() => {
     if (!isAdmin) return
@@ -148,6 +158,7 @@ export function OpsLayout() {
           </div>
           <button className="ops-item" type="button" onClick={() => navigate('/community')}><Users size={18} /><span>Community</span></button>
           <button className="ops-item" type="button" onClick={() => navigate('/')}><Globe size={18} /><span>Public website</span></button>
+          <button className="ops-item" type="button" onClick={() => setChangingPw(true)}><KeyRound size={18} /><span>Change password</span></button>
           <button className="ops-item" type="button" onClick={askSignOut}><LogOut size={18} /><span>Sign out</span></button>
         </div>
       </aside>
@@ -181,6 +192,7 @@ export function OpsLayout() {
         </nav>
       ) : null}
       {signOutDialog}
+      {changingPw ? <ChangePassword onClose={() => setChangingPw(false)} /> : null}
     </div>
   )
 }

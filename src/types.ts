@@ -109,8 +109,9 @@ export type Dog = {
   died_at: string | null
 }
 
-export const INTAKE_REASONS = ['Surrendered', 'Caught', 'Reported', 'Behavior', 'Sick'] as const
-export type IntakeReason = (typeof INTAKE_REASONS)[number]
+/** Reasons offered when adding an intake. Older records may still say "Reported" or "Behavior". */
+export const INTAKE_REASONS = ['Surrendered', 'Caught', 'Sick'] as const
+export type IntakeReason = (typeof INTAKE_REASONS)[number] | 'Reported' | 'Behavior'
 
 /** A dog that just arrived and can't be adopted yet (staff only). */
 export type Intake = {
@@ -150,7 +151,19 @@ export type Adoption = {
   id_photo_url: string
   status: AdoptionStatus
   created_at: string
+  decided_at?: string | null
+  monthly_income?: string
+  terms_accepted_at?: string | null
 }
+
+/** Monthly household income ranges asked on the adoption form. */
+export const INCOME_RANGES = [
+  'Below ₱10,000',
+  '₱10,000 – ₱19,999',
+  '₱20,000 – ₱29,999',
+  '₱30,000 – ₱49,999',
+  '₱50,000 and above',
+] as const
 
 export type Donation = {
   id: string

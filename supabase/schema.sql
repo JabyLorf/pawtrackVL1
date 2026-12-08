@@ -3021,3 +3021,141 @@ create trigger pet_owners_log_trg after insert on public.pet_owners for each row
 drop trigger if exists pets_log_trg on public.pets;
 create trigger pets_log_trg after insert on public.pets for each row execute function public.log_pet_registration();
 revoke execute on function public.log_pet_registration() from public, anon, authenticated;
+
+
+-- ---- Per-account inbox read status; adoption monthly income (see inbox-reads-and-adoption-income.sql) ----
+
+-- ---- Adoption applications: monthly income and accepted terms -------------
+-- Not enforced in the insert policy, so older app versions can still apply;
+-- the website and app 2.2 require both before an application is sent.
+alter table public.adoptions add column if not exists monthly_income text not null default '';
+alter table public.adoptions add column if not exists terms_accepted_at timestamptz;
+
+create or replace function public.on_adoption_inserted()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  dog_name text;
+begin
+  select name into dog_name from public.dogs where id = new.dog_id;
+  update public.dogs
+    set status = 'Pending Adoption'
+    where id = new.dog_id and status = 'Available';
+  insert into public.inbox_messages (name, email, subject, body, kind, dog_id)
+  values (
+    new.applicant,
+    new.email,
+    'Adoption application: ' || coalesce(dog_name, 'a dog'),
+    new.applicant || ' wants to adopt ' || coalesce(dog_name, 'a dog') ||
+      '. Phone: ' || new.phone ||
+      '. Monthly income: ' || coalesce(nullif(new.monthly_income, ''), 'not given') ||
+      '. Who wants to adopt: ' || new.note,
+    'adoption',
+    new.dog_id
+  );
+  insert into public.activity_log (text)
+  values ('Adoption application for ' || coalesce(dog_name, 'a dog'));
+  return new;
+end;
+$$;
+
+-- ---- Inbox: read status per staff account ---------------------------------
+-- Each staff member or administrator has their own "unread". Opening the
+-- Inbox marks every message as read for that account only.
+create table if not exists public.inbox_reads (
+  message_id uuid not null references public.inbox_messages (id) on delete cascade,
+  user_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  read_at timestamptz not null default now(),
+  primary key (message_id, user_id)
+);
+alter table public.inbox_reads enable row level security;
+drop policy if exists "own inbox reads" on public.inbox_reads;
+create policy "own inbox reads" on public.inbox_reads for select using (user_id = auth.uid() and public.is_staff());
+revoke all on public.inbox_reads from anon, authenticated;
+grant select on public.inbox_reads to authenticated;
+
+create or replace function public.mark_inbox_read()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_staff() then raise exception 'Staff only.'; end if;
+  insert into public.inbox_reads (message_id, user_id)
+  select m.id, auth.uid() from public.inbox_messages m
+  on conflict do nothing;
+end;
+$$;
+
+create or replace function public.my_unread_inbox()
+returns integer
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case when public.is_staff() then (
+    select count(*)::int from public.inbox_messages m
+    where not exists (select 1 from public.inbox_reads r where r.message_id = m.id and r.user_id = auth.uid())
+  ) else 0 end;
+$$;
+
+revoke execute on function public.mark_inbox_read() from public, anon;
+revoke execute on function public.my_unread_inbox() from public, anon;
+grant execute on function public.mark_inbox_read() to authenticated;
+grant execute on function public.my_unread_inbox() to authenticated;
+
+-- Messages already marked read before this change count as read for every
+-- current staff account, so nobody starts with old messages flagged as new.
+insert into public.inbox_reads (message_id, user_id)
+select m.id, p.id
+from public.inbox_messages m
+cross join public.profiles p
+where m.read and p.role in ('staff', 'admin')
+on conflict do nothing;
+
+-- Only administrators can delete records.
+--
+-- Already admin-only before this file: dogs (delete_dog / purge_dog), intakes,
+-- staff accounts, reported posts (resolve_report).
+-- This file moves the remaining staff delete rights to admins:
+--   * community posts and comments written by someone else
+--   * vet services
+--   * dog photos in storage
+-- Members can still delete their own posts, comments, likes, reposts and follows.
+
+drop policy if exists "author or staff delete posts" on public.posts;
+create policy "author or admin delete posts" on public.posts
+  for delete using (author_id = auth.uid() or public.is_admin());
+
+drop policy if exists "author, post owner or staff delete comments" on public.post_comments;
+create policy "author, post owner or admin delete comments" on public.post_comments
+  for delete using (
+    author_id = auth.uid()
+    or public.is_admin()
+    or exists (select 1 from public.posts p where p.id = post_comments.post_id and p.author_id = auth.uid())
+  );
+
+drop policy if exists "staff delete services" on public.vet_services;
+create policy "admin delete services" on public.vet_services
+  for delete using (public.is_admin());
+
+-- Dog photos: staff can still upload, replace and list; only admins can delete.
+drop policy if exists "staff write dog photos" on storage.objects;
+drop policy if exists "staff read dog photos" on storage.objects;
+drop policy if exists "staff upload dog photos" on storage.objects;
+drop policy if exists "staff update dog photos" on storage.objects;
+drop policy if exists "admin delete dog photos" on storage.objects;
+create policy "staff read dog photos" on storage.objects
+  for select using (bucket_id = 'dog-photos' and public.is_staff());
+create policy "staff upload dog photos" on storage.objects
+  for insert with check (bucket_id = 'dog-photos' and public.is_staff());
+create policy "staff update dog photos" on storage.objects
+  for update using (bucket_id = 'dog-photos' and public.is_staff())
+  with check (bucket_id = 'dog-photos' and public.is_staff());
+create policy "admin delete dog photos" on storage.objects
+  for delete using (bucket_id = 'dog-photos' and public.is_admin());

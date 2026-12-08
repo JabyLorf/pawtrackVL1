@@ -1,12 +1,24 @@
 import { useState, type FormEvent } from 'react'
 import { X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import type { Dog } from '../types'
+import { INCOME_RANGES, type Dog } from '../types'
 import { Modal } from './Modal'
 import { useLeaveGuard } from './useLeaveGuard'
 
+/** Adoption terms the adopter must accept before applying (set by Ormoc Strays Oasis). */
+export const ADOPTION_TERMS = [
+  'I will keep the dog as a companion pet in a safe home, with food, clean water, shelter and exercise. I will not keep it chained all day or use it for fighting, breeding or sale.',
+  'I will provide veterinary care when needed, keep its anti-rabies vaccination up to date every year, and register the dog with my barangay as required by RA 9482 (Anti-Rabies Act).',
+  'I will not sell, give away or abandon the dog. If I can no longer keep it, I will return it to Ormoc Strays Oasis.',
+  'I agree to a home visit or follow-up by Ormoc Strays Oasis before or after the adoption.',
+  'The information I give is true. False information may cancel my application or the adoption.',
+  'Sending an application does not guarantee approval; Ormoc Strays Oasis decides on every application.',
+  'My personal information and ID photo are used only to process this adoption, in line with the Data Privacy Act of 2012 (RA 10173).',
+]
+
 export function AdoptForm({ dog, onClose }: { dog: Dog; onClose: () => void }) {
-  const [step, setStep] = useState<'form' | 'confirm' | 'done'>('form')
+  const [step, setStep] = useState<'terms' | 'form' | 'confirm' | 'done'>('terms')
+  const [agreed, setAgreed] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [idFile, setIdFile] = useState<File | null>(null)
@@ -18,6 +30,7 @@ export function AdoptForm({ dog, onClose }: { dog: Dog; onClose: () => void }) {
     address: '',
     home: 'House with yard',
     pets: 'None',
+    income: '',
     note: '',
   })
 
@@ -38,6 +51,7 @@ export function AdoptForm({ dog, onClose }: { dog: Dog; onClose: () => void }) {
     if (!draft.name) return setError('Please enter the full name of the person who wants to adopt.')
     if (!draft.phone) return setError('A telephone number is required.')
     if (!draft.address) return setError('Please enter your address.')
+    if (!draft.income) return setError('Please choose your monthly income.')
     if (!draft.note) return setError('Please note who wants to adopt this pet.')
     if (!idFile) return setError('Please upload a photo of a valid ID.')
     setError('')
@@ -66,8 +80,10 @@ export function AdoptForm({ dog, onClose }: { dog: Dog; onClose: () => void }) {
       address: draft.address,
       home: draft.home,
       pets: draft.pets,
+      monthly_income: draft.income,
       note: draft.note,
       id_photo_url: path,
+      terms_accepted_at: new Date().toISOString(),
     })
     setBusy(false)
     if (insErr) {
@@ -89,9 +105,25 @@ export function AdoptForm({ dog, onClose }: { dog: Dog; onClose: () => void }) {
         <button className="chat-x" type="button" onClick={close} aria-label="Close"><X size={18} /></button>
       </div>
       <div className="adopt-card-body">
+        {step === 'terms' ? (
+          <div>
+            <h3 className="adopt-terms-h">Terms and conditions of adoption</h3>
+            <p className="muted">Please read these before applying to adopt {dog.name}.</p>
+            <ol className="adopt-terms">
+              {ADOPTION_TERMS.map((t) => <li key={t}>{t}</li>)}
+            </ol>
+            <label className="check adopt-agree">
+              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+              I have read and agree to the terms and conditions of adoption.
+            </label>
+            <button className="btn btn-accent btn-block btn-pill" style={{ marginTop: 14 }} type="button" disabled={!agreed} onClick={() => setStep('form')}>
+              Continue to application
+            </button>
+          </div>
+        ) : null}
         {step === 'form' ? (
           <form onSubmit={review}>
-            <p className="muted">A telephone number, a photo of a valid ID, and a note naming who wants to adopt {dog.name} are required.</p>
+            <p className="muted">Fields marked * are required, including a photo of a valid ID.</p>
             {error ? <p className="err">{error}</p> : null}
             <label>Full name *</label>
             <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} required />
@@ -121,6 +153,14 @@ export function AdoptForm({ dog, onClose }: { dog: Dog; onClose: () => void }) {
                 </select>
               </div>
               <div className="full">
+                <label>Monthly income *</label>
+                <select value={draft.income} onChange={(e) => setDraft({ ...draft, income: e.target.value })} required>
+                  <option value="">Choose a range</option>
+                  {INCOME_RANGES.map((h) => <option key={h}>{h}</option>)}
+                </select>
+                <p className="crop-field-hint">Total monthly income of the household. Used only to check that the dog can be cared for.</p>
+              </div>
+              <div className="full">
                 <label>Who wants to adopt this pet? *</label>
                 <p className="crop-field-hint">Name the person who will care for this dog, and your relationship if you are applying for someone else.</p>
                 <textarea rows={3} value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} required />
@@ -144,7 +184,13 @@ export function AdoptForm({ dog, onClose }: { dog: Dog; onClose: () => void }) {
             <div className="adopt-review">
               <Row label="Name" value={draft.name} />
               <Row label="Telephone" value={draft.phone} />
+              <Row label="Email" value={draft.email} />
+              <Row label="Address" value={draft.address} />
+              <Row label="Type of home" value={draft.home} />
+              <Row label="Other pets" value={draft.pets} />
+              <Row label="Monthly income" value={draft.income} />
               <Row label="Who wants to adopt" value={draft.note} />
+              <Row label="Terms" value="Accepted" />
             </div>
             {idPreview ? <div className="adopt-id-preview on" style={{ marginTop: 12 }}><img src={idPreview} alt="Valid ID" /></div> : null}
             <div className="row wrap" style={{ marginTop: 16 }}>

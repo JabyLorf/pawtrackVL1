@@ -15,7 +15,7 @@ import { useAuth } from '../context/AuthContext'
 import { Modal } from '../components/Modal'
 import { ConfirmDialog, useConfirm } from '../components/ConfirmDialog'
 import { useLeaveGuard } from '../components/useLeaveGuard'
-import { ClipboardList, FileBarChart, HandCoins, Lightbulb, Package, HeartHandshake, Inbox, PawPrint, Stethoscope, Syringe, Tag, UserCheck, UserX, X, Reply, Users, Check, Loader2, Send, Trash2, RotateCcw, Plus, CheckCircle2, Image as ImageIcon, Pencil } from 'lucide-react'
+import { ClipboardList, FileBarChart, HandCoins, Lightbulb, Package, HeartHandshake, Inbox, PawPrint, Stethoscope, Syringe, Tag, UserCheck, UserX, X, Reply, Users, Check, Loader2, Send, Trash2, RotateCcw, Plus, CheckCircle2, Image as ImageIcon, Pencil, Sparkles } from 'lucide-react'
 
 function Kpi({ icon, n, l, tone, to }: { icon: ReactNode; n: ReactNode; l: string; tone?: 'warn' | 'muted'; to?: string }) {
   const cls = 'kpi' + (tone ? ' ' + tone : '') + (to ? ' kpi-link' : '')
@@ -43,7 +43,7 @@ export function DashboardPage() {
     supabase.from('dogs').select('*').then(({ data }) => setDogs((data as Dog[]) || []))
     supabase.from('adoptions').select('*').then(({ data }) => setAdoptions((data as Adoption[]) || []))
     supabase.from('donations').select('*').then(({ data }) => setDonations((data as Donation[]) || []))
-    supabase.from('inbox_messages').select('id', { count: 'exact', head: true }).eq('read', false).then(({ count }) => setUnread(count || 0))
+    supabase.rpc('my_unread_inbox').then(({ data }) => setUnread(Number(data) || 0))
     supabase.from('activity_log').select('*').order('created_at', { ascending: false }).limit(6).then(({ data }) => setLog((data as Activity[]) || []))
   }, [])
 
@@ -162,11 +162,17 @@ function DogTable({
   extra,
   openId,
   onChanged,
+  onView,
+  sub,
 }: {
   list: Dog[]
   extra?: (d: Dog) => ReactNode
   openId?: string | null
   onChanged?: () => void
+  /** Replaces the default dog preview when View is tapped. */
+  onView?: (d: Dog) => void
+  /** Extra line under the dog's name (phones) or in its row. */
+  sub?: (d: Dog) => ReactNode
 }) {
   const [peek, setPeek] = useState<string | null>(openId || null)
   const [confirm, setConfirm] = useState<Dog | null>(null)
@@ -193,7 +199,7 @@ function DogTable({
 
   const actions = (d: Dog) => (
     <>
-      <button className="btn btn-ghost" type="button" onClick={() => setPeek(d.id)}>View</button>
+      <button className="btn btn-ghost" type="button" onClick={() => (onView ? onView(d) : setPeek(d.id))}>View</button>
       <Link className="btn btn-ghost" to={`/ops/dogs/${d.id}`}>Edit</Link>
       {extra?.(d)}
       {isAdmin ? (
@@ -239,7 +245,7 @@ function DogTable({
         <div className="dog-list">
           {list.length ? list.map((d) => (
             <div className="dog-row" key={d.id}>
-              <button className="dog-row-main" type="button" onClick={() => setPeek(d.id)} aria-label={`View ${d.name}`}>
+              <button className="dog-row-main" type="button" onClick={() => (onView ? onView(d) : setPeek(d.id))} aria-label={`View ${d.name}`}>
                 <DogPhoto dog={d} className="dog-row-photo" />
                 <div className="dog-row-info">
                   <div className="dog-row-top">
@@ -248,6 +254,7 @@ function DogTable({
                   </div>
                   <div className="dog-row-meta">{d.sex} · {d.age} · {d.breed}</div>
                   {d.color ? <div className="dog-row-meta">{d.color}</div> : null}
+                  {sub ? <div className="dog-row-meta">{sub(d)}</div> : null}
                 </div>
               </button>
               <div className="dog-row-actions">{actions(d)}</div>
@@ -270,7 +277,7 @@ function DogTable({
           <tbody>
             {list.length ? list.map((d) => (
               <tr key={d.id}>
-                <td><b>{d.name}</b></td>
+                <td><b>{d.name}</b>{sub ? <div className="muted intake-note">{sub(d)}</div> : null}</td>
                 <td>{d.sex}</td>
                 <td>{d.age}</td>
                 <td>{d.color || '—'}</td>
@@ -514,18 +521,72 @@ export function IntakePage() {
   )
 }
 
+type Approved = Adoption & { decided_at: string | null }
+
+/** Every detail of an adoption application, for the staff desk. */
+function AdoptionDetails({ a, dogName }: { a: Adoption; dogName?: string | null }) {
+  const [idUrl, setIdUrl] = useState('')
+  useEffect(() => {
+    if (!a.id_photo_url) { setIdUrl(''); return }
+    supabase.storage.from('id-photos').createSignedUrl(a.id_photo_url, 60).then(({ data }) => setIdUrl(data?.signedUrl || ''))
+  }, [a.id_photo_url])
+  const when = (s?: string | null) => (s ? new Date(s).toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' }) : '—')
+  const rows: [string, ReactNode][] = [
+    ['Dog', dogName || '—'],
+    ['Status', <span className={`status ${statusClass(a.status)}`}>{a.status}</span>],
+    ['Applied on', when(a.created_at)],
+    [a.status === 'approved' ? 'Adopted on' : 'Decided on', when(a.decided_at)],
+    ['Applicant', a.applicant],
+    ['Telephone', a.phone ? <a href={`tel:${a.phone}`}>{a.phone}</a> : '—'],
+    ['Email', a.email ? <a href={`mailto:${a.email}`}>{a.email}</a> : '—'],
+    ['Address', a.address || '—'],
+    ['Type of home', a.home || '—'],
+    ['Other pets', a.pets || '—'],
+    ['Monthly income', a.monthly_income || 'Not asked (older application)'],
+    ['Who wants to adopt', a.note || '—'],
+    ['Terms and conditions', a.terms_accepted_at ? `Accepted ${when(a.terms_accepted_at)}` : 'Not shown (older application)'],
+  ]
+  return (
+    <>
+      <div className="adopt-review adopt-details">
+        {rows.map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}
+      </div>
+      <h4 className="adopt-id-h">Valid ID</h4>
+      {idUrl ? <div className="adopt-id-preview on"><img src={idUrl} alt="Valid ID" /></div> : <p className="muted">No ID photo.</p>}
+    </>
+  )
+}
+
 export function AdoptedPage() {
   const { confirm, dialog } = useConfirm()
   const [dogs, setDogs] = useState<Dog[]>([])
+  const [adopters, setAdopters] = useState<Map<string, Approved>>(new Map())
+  const [q, setQ] = useState('')
+  const [view, setView] = useState<Dog | null>(null)
   async function load() {
-    const { data } = await supabase.from('dogs').select('*').eq('status', 'Adopted')
+    const [{ data }, { data: a }] = await Promise.all([
+      supabase.from('dogs').select('*').eq('status', 'Adopted').order('name'),
+      supabase.from('adoptions').select('*').eq('status', 'approved').order('decided_at', { ascending: false }),
+    ])
     setDogs((data as Dog[]) || [])
+    const map = new Map<string, Approved>()
+    ;((a as Approved[]) || []).forEach((x) => { if (!map.has(x.dog_id)) map.set(x.dog_id, x) })
+    setAdopters(map)
   }
   useEffect(() => { load() }, [])
   async function restore(id: string) {
     await supabase.from('dogs').update({ status: 'Available' }).eq('id', id)
     load()
   }
+  // Search by dog name, OSO ID or breed, or by the adopter's name, phone or e-mail.
+  const term = q.trim().toLowerCase()
+  const digits = term.replace(/\D/g, '')
+  const list = term ? dogs.filter((d) => {
+    const ad = adopters.get(d.id)
+    return [d.name, d.oso_id, d.breed, ad?.applicant, ad?.email, ad?.address].some((v) => (v || '').toLowerCase().includes(term))
+      || (digits.length >= 3 && (ad?.phone || '').replace(/\D/g, '').includes(digits))
+  }) : dogs
+  const viewing = view ? adopters.get(view.id) : undefined
   return (
     <div>
       <div className="page-head-row">
@@ -535,24 +596,54 @@ export function AdoptedPage() {
             supabase.from('dogs').select('*').eq('status', 'Adopted').order('name'),
             supabase.from('adoptions').select('*').eq('status', 'approved'),
           ])
-          const adopters = new Map(((a as (Adoption & { decided_at: string | null })[]) || []).map((x) => [x.dog_id, x]))
+          const by = new Map(((a as Approved[]) || []).map((x) => [x.dog_id, x]))
           return {
-            headers: ['OSO ID', 'Name', 'Sex', 'Age', 'Breed', 'Color', 'Size', 'Date of intake', 'Adopted on', 'Adopted by', 'Phone', 'Email', 'Address', 'Home', 'Other pets'],
-            rows: ((d as Dog[]) || []).filter((x) => !month || monthOf(adopters.get(x.id)?.decided_at) === month).map((x) => {
-              const ad = adopters.get(x.id)
+            headers: ['OSO ID', 'Name', 'Sex', 'Age', 'Breed', 'Color', 'Size', 'Date of intake', 'Adopted on', 'Adopted by', 'Phone', 'Email', 'Address', 'Home', 'Other pets', 'Monthly income'],
+            rows: ((d as Dog[]) || []).filter((x) => !month || monthOf(by.get(x.id)?.decided_at) === month).map((x) => {
+              const ad = by.get(x.id)
               return [x.oso_id, x.name, x.sex, x.age, x.breed, x.color, x.size, isoDay(x.intake_at), isoDay(ad?.decided_at),
-                ad?.applicant, ad?.phone, ad?.email, ad?.address, ad?.home, ad?.pets]
+                ad?.applicant, ad?.phone, ad?.email, ad?.address, ad?.home, ad?.pets, ad?.monthly_income]
             }),
           }
         }} />
       </div>
-      <p className="page-sub">Dogs that have been adopted.</p>
-      <DogTable list={dogs} onChanged={load} extra={(d) => <button className="btn btn-ghost" type="button" onClick={() => confirm({
-        title: `Make ${d.name} available again?`,
-        body: `${d.name} goes back to the Pet Register and the adoption list.`,
-        confirmLabel: 'Make available',
-        action: () => restore(d.id),
-      })}>Back to available</button>} />
+      <p className="page-sub">Dogs that have been adopted. Tap View to see the dog and the person who adopted it.</p>
+      <div className="staff-toolbar">
+        <input className="staff-search" type="search" placeholder="Search by dog, OSO ID, adopter name, phone or e-mail" value={q} onChange={(e) => setQ(e.target.value)} />
+        {term ? <span className="muted small">{list.length} of {dogs.length}</span> : null}
+      </div>
+      <DogTable
+        list={list}
+        onChanged={load}
+        onView={setView}
+        sub={(d) => { const ad = adopters.get(d.id); return ad ? `Adopted by ${ad.applicant}` : 'Adopter not recorded' }}
+        extra={(d) => <button className="btn btn-ghost" type="button" onClick={() => confirm({
+          title: `Make ${d.name} available again?`,
+          body: `${d.name} goes back to the Pet Register and the adoption list.`,
+          confirmLabel: 'Make available',
+          action: () => restore(d.id),
+        })}>Back to available</button>}
+      />
+      {view ? (
+        <Modal onClose={() => setView(null)}>
+          <div className="create-head"><b>{view.name}</b><button className="chat-x" type="button" onClick={() => setView(null)} aria-label="Close"><X size={18} /></button></div>
+          <div className="adopt-card-body">
+            <div className="adopted-dog">
+              <DogPhoto dog={view} className="adopted-dog-photo" />
+              <div className="adopt-review adopt-details">
+                <div><span>OSO ID</span><b>{view.oso_id || '—'}</b></div>
+                <div><span>Sex · Age</span><b>{view.sex} · {view.age}</b></div>
+                <div><span>Breed · Color</span><b>{view.breed || '—'}{view.color ? ` · ${view.color}` : ''}</b></div>
+                <div><span>Size</span><b>{view.size}</b></div>
+                <div><span>Date of intake</span><b>{view.intake_at ? new Date(view.intake_at).toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' }) : '—'}</b></div>
+                <div><span>Health</span><b>{[view.vax_5in1 && '5-in-1', view.anti_rabies && 'Anti-rabies', view.dewormed && 'Dewormed', view.spayed && 'Spayed/neutered'].filter(Boolean).join(', ') || 'None recorded'}</b></div>
+              </div>
+            </div>
+            <h3 className="adopted-h">Adopted by</h3>
+            {viewing ? <AdoptionDetails a={viewing} dogName={view.name} /> : <p className="muted">No approved application is linked to this dog (it may have been marked Adopted by hand).</p>}
+          </div>
+        </Modal>
+      ) : null}
       {dialog}
     </div>
   )
@@ -732,6 +823,10 @@ export function DogEditPage() {
   const busy = useRef(false)
   const { isAdmin } = useAuth()
   const [confirmDelete, setConfirmDelete] = useState(false)
+  // AI name ideas for intakes (never a name already in the register).
+  const [nameIdeas, setNameIdeas] = useState<string[]>([])
+  const [suggesting, setSuggesting] = useState(false)
+  const [suggestNote, setSuggestNote] = useState('')
   // What the form looked like when it opened, to tell if anything was typed.
   const [original, setOriginal] = useState(() => JSON.stringify(dog))
   const [originalIntake, setOriginalIntake] = useState(() => JSON.stringify(intake))
@@ -763,9 +858,39 @@ export function DogEditPage() {
     supabase.from('dogs').select('*').eq('mother_id', id).then(({ data }) => setPups((data as Dog[]) || []))
   }, [id, isNew])
 
+  async function suggestNames() {
+    setSuggesting(true)
+    setSuggestNote('')
+    const photo = file
+      ? await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => res(''); r.readAsDataURL(file) })
+      : ''
+    const { data, error: err } = await supabase.functions.invoke('suggest-names', {
+      body: { photo, photo_url: photo ? '' : dog.photo_url || '', sex: dog.sex, age: dog.age, color: dog.color, size: dog.size },
+    })
+    setSuggesting(false)
+    const names = ((data as { names?: string[] } | null)?.names || []).filter(Boolean)
+    if (err || !names.length) { setSuggestNote('Could not get name ideas right now. Please type a name.'); return }
+    setNameIdeas(names)
+    setSuggestNote((data as { source?: string }).source === 'ai'
+      ? 'AI suggestions based on the photo and details. Tap one to use it.'
+      : 'Name ideas from the shelter list. Tap one to use it.')
+  }
+
+  /** Fields marked * on the form; returns what is missing, or ''. */
+  function requiredMissing() {
+    if (!dog.name?.trim()) return 'Name is required.'
+    if (isIntake) {
+      if (!intake.intake_at) return 'Date of intake is required.'
+      if (!intake.found_at.trim()) return 'Please enter where the dog was found.'
+      if (!intake.rescued_by.trim()) return 'Please enter who rescued or brought in the dog.'
+    }
+    return ''
+  }
+
   async function save() {
     if (busy.current) return
-    if (!dog.name?.trim()) { setError('Name is required.'); return }
+    const missing = requiredMissing()
+    if (missing) { setError(missing); return }
     busy.current = true
     setSaving(true)
     setError('')
@@ -873,7 +998,8 @@ export function DogEditPage() {
         aria-busy={saving}
         onSubmit={(e) => {
           e.preventDefault()
-          if (!dog.name?.trim()) { setError('Name is required.'); return }
+          const missing = requiredMissing()
+          if (missing) { setError(missing); return }
           const adding = isNew
           confirm({
             title: adding ? `Add ${dog.name.trim()} to ${isIntake ? 'Intake' : 'adoption'}?` : `Save changes to ${dog.name.trim()}?`,
@@ -895,7 +1021,7 @@ export function DogEditPage() {
             </label>
             <label className={'kind-opt' + (isIntake ? ' on' : '')}>
               <input type="radio" name="kind" checked={isIntake} onChange={() => setKind('intake')} />
-              <span><b>Intake</b><small>Just arrived: surrendered, caught, reported, behavior or sick. Staff only, not for adoption yet.</small></span>
+              <span><b>Intake</b><small>Just arrived: surrendered, caught or sick. Staff only, not for adoption yet.</small></span>
             </label>
           </div>
         ) : null}
@@ -925,13 +1051,28 @@ export function DogEditPage() {
             </div>
           </Modal>
         ) : null}
+        <p className="muted small">Fields marked * are required.</p>
         <div className="form-grid">
-          <div><label>Name *</label><input value={dog.name || ''} onChange={(e) => setDog({ ...dog, name: e.target.value })} /></div>
+          <div className={isIntake && isNew ? 'name-field' : undefined}>
+            <label>Name *</label>
+            <input required value={dog.name || ''} onChange={(e) => setDog({ ...dog, name: e.target.value })} />
+            {isIntake && isNew ? (
+              <div className="name-ideas">
+                <button className="btn btn-light btn-sm" type="button" onClick={suggestNames} disabled={suggesting}>
+                  {suggesting ? <><Loader2 size={14} className="spin" /> Thinking…</> : <><Sparkles size={14} /> {nameIdeas.length ? 'More names' : 'Suggest a name'}</>}
+                </button>
+                {nameIdeas.map((n) => (
+                  <button key={n} type="button" className={'name-chip' + (dog.name === n ? ' on' : '')} onClick={() => setDog({ ...dog, name: n })}>{n}</button>
+                ))}
+                {suggestNote ? <small className="muted">{suggestNote}</small> : null}
+              </div>
+            ) : null}
+          </div>
           {isIntake ? (
             <div>
-              <label>Reason for intake</label>
+              <label>Reason for intake *</label>
               <select value={intake.reason} onChange={(e) => setIntake({ ...intake, reason: e.target.value as IntakeReason })}>
-                {INTAKE_REASONS.map((r) => <option key={r}>{r}</option>)}
+                {(INTAKE_REASONS as readonly string[]).concat((INTAKE_REASONS as readonly string[]).includes(intake.reason) ? [] : [intake.reason]).map((r) => <option key={r}>{r}</option>)}
               </select>
             </div>
           ) : isNew ? null : (
@@ -944,17 +1085,17 @@ export function DogEditPage() {
             )}
           </div>
           )}
-          <div><label>Sex</label><select value={dog.sex} onChange={(e) => setDog({ ...dog, sex: e.target.value as Dog['sex'] })}>{SEXES.map((s) => <option key={s}>{s}</option>)}</select></div>
-          <div><label>Age</label><select value={dog.age} onChange={(e) => setDog({ ...dog, age: e.target.value as Dog['age'] })}>{AGES.map((s) => <option key={s}>{s}</option>)}</select></div>
+          <div><label>Sex *</label><select value={dog.sex} onChange={(e) => setDog({ ...dog, sex: e.target.value as Dog['sex'] })}>{SEXES.map((s) => <option key={s}>{s}</option>)}</select></div>
+          <div><label>Age *</label><select value={dog.age} onChange={(e) => setDog({ ...dog, age: e.target.value as Dog['age'] })}>{AGES.map((s) => <option key={s}>{s}</option>)}</select></div>
           <div><label>Breed</label><input value={dog.breed || ''} onChange={(e) => setDog({ ...dog, breed: e.target.value })} /></div>
           <div><label>Color</label><input value={dog.color || ''} onChange={(e) => setDog({ ...dog, color: e.target.value })} /></div>
-          <div><label>Size</label><select value={dog.size} onChange={(e) => setDog({ ...dog, size: e.target.value as Dog['size'] })}>{SIZES.map((s) => <option key={s}>{s}</option>)}</select></div>
+          <div><label>Size *</label><select value={dog.size} onChange={(e) => setDog({ ...dog, size: e.target.value as Dog['size'] })}>{SIZES.map((s) => <option key={s}>{s}</option>)}</select></div>
           <div><label>Temperament</label><input value={dog.temperament || ''} onChange={(e) => setDog({ ...dog, temperament: e.target.value })} /></div>
           {isIntake ? (
             <>
-              <div><label>Date of intake</label><input type="date" value={intake.intake_at} max={localDate()} onChange={(e) => setIntake({ ...intake, intake_at: e.target.value })} /></div>
-              <div><label>Where it was found</label><input placeholder="e.g. Brgy. Cogon market" value={intake.found_at} onChange={(e) => setIntake({ ...intake, found_at: e.target.value })} /></div>
-              <div><label>Rescued / brought in by</label><input value={intake.rescued_by} onChange={(e) => setIntake({ ...intake, rescued_by: e.target.value })} /></div>
+              <div><label>Date of intake *</label><input type="date" required value={intake.intake_at} max={localDate()} onChange={(e) => setIntake({ ...intake, intake_at: e.target.value })} /></div>
+              <div><label>Where it was found *</label><input required placeholder="e.g. Brgy. Cogon market" value={intake.found_at} onChange={(e) => setIntake({ ...intake, found_at: e.target.value })} /></div>
+              <div><label>Rescued / brought in by *</label><input required value={intake.rescued_by} onChange={(e) => setIntake({ ...intake, rescued_by: e.target.value })} /></div>
               <div className="full"><label>Condition and treatment notes (staff only)</label><textarea rows={4} value={intake.notes} onChange={(e) => setIntake({ ...intake, notes: e.target.value })} /></div>
             </>
           ) : (
@@ -1056,8 +1197,7 @@ export function DogEditPage() {
 export function AdoptionsPage() {
   const { confirm, dialog } = useConfirm()
   const [rows, setRows] = useState<(Adoption & { dogs?: { name: string } | null })[]>([])
-  const [peek, setPeek] = useState<Adoption | null>(null)
-  const [idUrl, setIdUrl] = useState('')
+  const [peek, setPeek] = useState<(Adoption & { dogs?: { name: string } | null }) | null>(null)
   const [q, setQ] = useState('')
 
   async function load() {
@@ -1072,12 +1212,8 @@ export function AdoptionsPage() {
     load()
   }
 
-  async function open(a: Adoption) {
+  function open(a: Adoption & { dogs?: { name: string } | null }) {
     setPeek(a)
-    if (a.id_photo_url) {
-      const { data } = await supabase.storage.from('id-photos').createSignedUrl(a.id_photo_url, 60)
-      setIdUrl(data?.signedUrl || '')
-    } else setIdUrl('')
   }
 
   const { kind } = useDevice()
@@ -1191,8 +1327,8 @@ export function AdoptionsPage() {
           const list = ((data as (Adoption & { decided_at: string | null; dogs?: { name: string; oso_id: string } | null })[]) || [])
             .filter((x) => !month || monthOf(x.created_at) === month)
           return {
-            headers: ['Applied on', 'Dog', 'OSO ID', 'Applicant', 'Phone', 'Email', 'Address', 'Home', 'Other pets', 'Who wants to adopt / note', 'Status', 'Decided on'],
-            rows: list.map((x) => [isoDay(x.created_at), x.dogs?.name, x.dogs?.oso_id, x.applicant, x.phone, x.email, x.address, x.home, x.pets, x.note,
+            headers: ['Applied on', 'Dog', 'OSO ID', 'Applicant', 'Phone', 'Email', 'Address', 'Home', 'Other pets', 'Monthly income', 'Who wants to adopt / note', 'Status', 'Decided on'],
+            rows: list.map((x) => [isoDay(x.created_at), x.dogs?.name, x.dogs?.oso_id, x.applicant, x.phone, x.email, x.address, x.home, x.pets, x.monthly_income, x.note,
               x.status === 'approved' ? 'Approved' : x.status === 'rejected' ? 'Rejected' : 'Pending', isoDay(x.decided_at)]),
           }
         }} />
@@ -1211,12 +1347,7 @@ export function AdoptionsPage() {
         <Modal onClose={() => setPeek(null)}>
           <div className="create-head"><b>Adoption application</b><button className="chat-x" type="button" onClick={() => setPeek(null)} aria-label="Close"><X size={18} /></button></div>
           <div className="adopt-card-body">
-            <div className="adopt-review">
-              <div><span>Applicant</span><b>{peek.applicant}</b></div>
-              <div><span>Telephone</span><b>{peek.phone}</b></div>
-              <div><span>Who wants to adopt</span><b>{peek.note}</b></div>
-            </div>
-            {idUrl ? <div className="adopt-id-preview on" style={{ marginTop: 12 }}><img src={idUrl} alt="Valid ID" /></div> : <p className="muted">No ID photo.</p>}
+            <AdoptionDetails a={peek} dogName={peek.dogs?.name} />
           </div>
         </Modal>
       ) : null}
@@ -1518,10 +1649,12 @@ type InboxReply = { id: string; message_id: string; body: string; sent_by_name: 
 
 const canEmail = (email: string) => /^[^\s@]+@[^\s@]+$/.test((email || '').trim())
 
-function MessageCard({ m, replies, onRead, onReplied }: {
+/** Fired after the Inbox marks messages read, so the menu badge updates. */
+export const INBOX_READ_EVENT = 'pawtrack:inbox-read'
+
+function MessageCard({ m, replies, onReplied }: {
   m: InboxMessage
   replies: InboxReply[]
-  onRead: (id: string) => void
   onReplied: (r: InboxReply) => void
 }) {
   const { confirm, dialog } = useConfirm()
@@ -1617,7 +1750,6 @@ function MessageCard({ m, replies, onRead, onReplied }: {
             </button>
           ) : null}
           {m.kind === 'staff' ? <Link className="btn btn-light btn-sm" to="/ops/staff"><Users size={15} /> Review application</Link> : null}
-          {!m.read ? <button className="btn btn-ghost" type="button" onClick={() => onRead(m.id)}><Check size={14} /> Mark read</button> : null}
           {sent ? <span className="msg-sent"><Check size={14} /> Reply sent</span> : null}
         </div>
       )}
@@ -1629,33 +1761,31 @@ function MessageCard({ m, replies, onRead, onReplied }: {
 export function InboxPage() {
   const [rows, setRows] = useState<InboxMessage[]>([])
   const [replies, setReplies] = useState<InboxReply[]>([])
-  async function load() {
-    const [{ data }, { data: r }] = await Promise.all([
+  useEffect(() => {
+    // Read status is per account: what this person hadn't seen yet is shown
+    // as New on this visit, then everything is marked read for them only.
+    Promise.all([
       supabase.from('inbox_messages').select('*').order('created_at', { ascending: false }),
       supabase.from('inbox_replies').select('*').order('created_at'),
-    ])
-    setRows((data as InboxMessage[]) || [])
-    setReplies((r as InboxReply[]) || [])
-  }
-  useEffect(() => { load() }, [])
-  async function read(id: string) {
-    await supabase.from('inbox_messages').update({ read: true }).eq('id', id)
-    load()
-  }
+      supabase.from('inbox_reads').select('message_id'),
+    ]).then(async ([{ data }, { data: r }, { data: seen }]) => {
+      const mine = new Set(((seen as { message_id: string }[]) || []).map((x) => x.message_id))
+      setRows(((data as InboxMessage[]) || []).map((m) => ({ ...m, read: mine.has(m.id) })))
+      setReplies((r as InboxReply[]) || [])
+      await supabase.rpc('mark_inbox_read')
+      window.dispatchEvent(new Event(INBOX_READ_EVENT))
+    })
+  }, [])
   return (
     <div>
       <h1 className="page-h1">Inbox</h1>
-      <p className="page-sub">Messages, adoption applications, donations and staff applications. Each one is also emailed to the admin.</p>
+      <p className="page-sub">Messages, adoption applications, donations and staff applications. Each one is also emailed to the admin. Opening the Inbox marks everything as read for your account.</p>
       {rows.length ? rows.map((m) => (
         <MessageCard
           key={m.id}
           m={m}
           replies={replies.filter((r) => r.message_id === m.id)}
-          onRead={read}
-          onReplied={(r) => {
-            setReplies((cur) => [...cur, r])
-            setRows((cur) => cur.map((x) => (x.id === m.id ? { ...x, read: true } : x)))
-          }}
+          onReplied={(r) => setReplies((cur) => [...cur, r])}
         />
       )) : <p className="empty panel">No messages yet.</p>}
     </div>
