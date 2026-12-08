@@ -1127,3 +1127,8 @@ a .avatar, a:has(> .avatar) { text-decoration: none; }
 .name-chip { border: 1px solid var(--line, #e2e2e2); background: #fff; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
 .name-chip:hover { border-color: var(--brand, #e07a2f); }
 .name-chip.on { background: var(--brand, #e07a2f); border-color: var(--brand, #e07a2f); color: #fff; }
+
+/* Donate: GCash / BDO badge in place of a QR */
+.pay-brand { display: grid; place-items: center; width: min(260px, 100%); height: 88px; border-radius: 12px; color: #fff; font-weight: 800; font-size: 2rem; letter-spacing: .02em; }
+.pay-brand.gcash { background: #0a6fd6; }
+.pay-brand.bdo { background: #1f3a93; color: #fff; }

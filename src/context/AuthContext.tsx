@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { authMessage, supabase } from '../lib/supabase'
 import type { Profile } from '../types'
+import { disablePush } from '../lib/push'
 
 type AuthState = {
   loading: boolean
@@ -82,6 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return authMessage(error)
       },
       async signOut() {
+        await disablePush().catch(() => {}) // stop phone notifications for this account
         await supabase.auth.signOut()
         setProfile(null)
       },

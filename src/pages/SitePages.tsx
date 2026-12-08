@@ -3,21 +3,21 @@ import { supabase } from '../lib/supabase'
 import { PublicLayout } from '../components/PublicLayout'
 import { Modal } from '../components/Modal'
 import { useLeaveGuard } from '../components/useLeaveGuard'
-import { ArrowLeft, ArrowRight, CheckCircle2, Circle, ClipboardList, Clock, Download, ExternalLink, HandCoins, HeartHandshake, Loader2, MapPin, Navigation, Package, Search, Send, Smartphone, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CheckCircle2, Circle, ClipboardList, Clock, ExternalLink, HandCoins, HeartHandshake, Loader2, MapPin, Navigation, Package, Search, Send, Smartphone, Users } from 'lucide-react'
 import { GetAppButtons } from '../components/IosInstall'
 import { showAppLinks } from '../lib/app'
 
 const PURPOSES = ['General Fund', 'Dog Food & Supplies', 'Veterinary Care', 'Spay & Neuter Program', 'Shelter Upkeep']
 // Where donors can send money. Shown on the "Scan & pay" step.
+// `method` is what gets saved on the donation record.
 const ACCOUNTS = [
-  { id: 'GCash', label: 'GCash', qr: '/gcash-qr.png', number: '0992 724 0539', raw: '09927240539', numberLabel: 'GCash number', name: 'Jarry Bendijo' },
-  { id: 'GoTyme', label: 'GoTyme Bank', qr: '/gotyme-qr.png', number: '0187 9858 3754', raw: '018798583754', numberLabel: 'Account number', name: 'Jarry Bendijo' },
+  { id: 'GCash', method: 'GCash', label: 'GCash', bank: 'GCash', number: '0946 468 0043', raw: '09464680043', numberLabel: 'GCash number', name: 'Claudith Manawatao' },
+  { id: 'BDO', method: 'Bank Transfer', label: 'BDO', bank: 'Banco de Oro (BDO)', number: '0049 1035 7737', raw: '004910357737', numberLabel: 'Account number', name: 'Renelyn Arbis' },
 ] as const
 
 const METHODS: Array<[string, string]> = [
   ['GCash', 'GCash'],
-  ['GoTyme', 'GoTyme Bank'],
-  ['Bank Transfer', 'Other bank / InstaPay'],
+  ['Bank Transfer', 'BDO / bank transfer'],
   ['Cash / Walk-in', 'Cash at the shelter'],
 ]
 
@@ -301,15 +301,15 @@ export function DonatePage() {
               {gift === 'goods' ? <GoodsDonation /> : (
               <>
               <ol className="steps" aria-label="Donation steps">
-                <li className={step === 'pay' ? 'on' : 'done'}><span>1</span> Scan & pay</li>
+                <li className={step === 'pay' ? 'on' : 'done'}><span>1</span> Send</li>
                 <li className={step === 'details' ? 'on' : step === 'done' ? 'done' : ''}><span>2</span> Your details</li>
                 <li className={step === 'done' ? 'on' : ''}><span>3</span> Done</li>
               </ol>
 
               {step === 'pay' ? (
                 <div>
-                  <h3>Scan to donate</h3>
-                  <p className="muted">Choose where to send, then scan the QR with GCash, GoTyme, Maya or any bank app and enter any amount you like.</p>
+                  <h3>Send your donation</h3>
+                  <p className="muted">Send any amount through GCash or a BDO bank deposit or transfer, using the details below.</p>
                   <div className="pay-tabs" role="tablist" aria-label="Send to">
                     {ACCOUNTS.map((a) => (
                       <button
@@ -325,8 +325,9 @@ export function DonatePage() {
                     ))}
                   </div>
                   <div className="qr-box" role="tabpanel">
-                    <img src={acct.qr} alt={`${acct.label} QR code (InstaPay)`} width={260} height={260} />
+                    <div className={`pay-brand ${acct.id.toLowerCase()}`} aria-hidden="true">{acct.label}</div>
                     <dl className="acct">
+                      <div><dt>{acct.id === 'GCash' ? 'Send to' : 'Bank'}</dt><dd>{acct.bank}</dd></div>
                       <div><dt>Account name</dt><dd>{acct.name}</dd></div>
                       <div>
                         <dt>{acct.numberLabel}</dt>
@@ -343,11 +344,8 @@ export function DonatePage() {
                       </div>
                     </dl>
                   </div>
-                  <div className="qr-actions">
-                    <a className="btn btn-light btn-sm" href={acct.qr} download={`PawTrack-${acct.id}-QR.png`}><Download size={15} /> Save QR</a>
-                    <span className="muted">On your phone? Save the QR, then use <b>Scan QR → Upload</b> in your app, or send to the number above.</span>
-                  </div>
-                  <button className="btn btn-primary btn-block" type="button" onClick={() => { setMethod(account); setStep('details') }}>
+                  <p className="muted small">Keep your receipt: you'll enter its reference number on the next step.</p>
+                  <button className="btn btn-primary btn-block" type="button" onClick={() => { setMethod(acct.method); setStep('details') }}>
                     I've sent my donation <ArrowRight size={17} />
                   </button>
                   <button className="link center-link" type="button" onClick={() => { setMethod('Cash / Walk-in'); setStep('details') }}>
@@ -475,7 +473,7 @@ export function DonatePage() {
 
 const PAWTRACK_FEATURES: Array<[typeof Search, string, string]> = [
   [Search, 'Find a dog to adopt', 'Browse the dogs ready for a home, see their photos and details, and send an adoption application.'],
-  [HandCoins, 'Donate money or supplies', 'Give through GCash, GoTyme or bank transfer, or offer food and supplies for drop-off or pick-up.'],
+  [HandCoins, 'Donate money or supplies', 'Give through GCash or BDO bank deposit, or offer food and supplies for drop-off or pick-up.'],
   [Users, 'Join the community', 'Share photos of your rescue, follow other dog lovers, comment, and message each other.'],
   [ClipboardList, 'Help the staff', 'Shelter staff keep every dog\'s intake, health, adoption and records in one place.'],
 ]

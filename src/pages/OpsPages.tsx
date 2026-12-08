@@ -1053,10 +1053,10 @@ export function DogEditPage() {
         ) : null}
         <p className="muted small">Fields marked * are required.</p>
         <div className="form-grid">
-          <div className={isIntake && isNew ? 'name-field' : undefined}>
+          <div className={isNew ? 'name-field' : undefined}>
             <label>Name *</label>
             <input required value={dog.name || ''} onChange={(e) => setDog({ ...dog, name: e.target.value })} />
-            {isIntake && isNew ? (
+            {isNew ? (
               <div className="name-ideas">
                 <button className="btn btn-light btn-sm" type="button" onClick={suggestNames} disabled={suggesting}>
                   {suggesting ? <><Loader2 size={14} className="spin" /> Thinking…</> : <><Sparkles size={14} /> {nameIdeas.length ? 'More names' : 'Suggest a name'}</>}
