@@ -6,7 +6,8 @@ export type DogAge = 'Puppy' | 'Young Adult' | 'Adult' | 'Senior'
 export type DogSize = 'Small' | 'Medium' | 'Large'
 export type DogStatus =
   | 'Available'
-  | 'Under Treatment'
+  | 'Surrendered'
+  | 'Under Treatment' // older records only
   | 'Pending Adoption'
   | 'Fostered'
   | 'Adopted'
@@ -107,6 +108,11 @@ export type Dog = {
   mother_id: string | null
   intake_at: string
   died_at: string | null
+  surrendered_at?: string | null
+  /** Where the dog was found. Staff only: never shown on the public Adopt page. */
+  found_at?: string
+  /** Who rescued or brought the dog in. Staff only, like found_at. */
+  rescued_by?: string
 }
 
 /** Reasons offered when adding an intake. Older records may still say "Reported" or "Behavior". */
@@ -205,8 +211,9 @@ export type Activity = {
   created_at: string
 }
 
-export const CARE_STATUSES: DogStatus[] = ['Available', 'Under Treatment', 'Pending Adoption', 'Fostered']
-export const ADD_STATUSES: DogStatus[] = ['Available', 'Under Treatment']
+export const CARE_STATUSES: DogStatus[] = ['Available', 'Surrendered', 'Pending Adoption', 'Fostered']
+/** Choices in the dog edit form. Surrendered moves the dog to the Intake page. */
+export const ADD_STATUSES: DogStatus[] = ['Available', 'Surrendered']
 export const AGES: DogAge[] = ['Puppy', 'Young Adult', 'Adult', 'Senior']
 export const SEXES: DogSex[] = ['Female', 'Male']
 export const SIZES: DogSize[] = ['Small', 'Medium', 'Large']

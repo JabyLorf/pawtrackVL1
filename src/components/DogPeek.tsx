@@ -12,9 +12,12 @@ import { AdoptForm } from './AdoptForm'
 export function DogPeek({
   dogId,
   onClose,
+  staffView = false,
 }: {
   dogId: string
   onClose: () => void
+  /** Opened from the staff desk: also shows staff-only details such as where the dog was found. */
+  staffView?: boolean
 }) {
   const { isStaff } = useAuth()
   const navigate = useNavigate()
@@ -99,6 +102,8 @@ export function DogPeek({
                   <>
                     <Fact label="ID" value={dog.oso_id} />
                     <Fact label="Days in care" value={String(daysIn(dog))} />
+                    {staffView && dog.found_at ? <Fact label="Found at" value={dog.found_at} /> : null}
+                    {staffView && dog.rescued_by ? <Fact label="Brought in by" value={dog.rescued_by} /> : null}
                   </>
                 ) : null}
               </div>

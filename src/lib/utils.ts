@@ -45,7 +45,7 @@ export function daysIn(dog: Pick<Dog, 'intake_at'>) {
 
 export function statusClass(status: DogStatus | string) {
   if (status === 'Available') return 'active'
-  if (status === 'Under Treatment' || status === 'Pending Adoption' || status === 'pending') return 'pending'
+  if (status === 'Under Treatment' || status === 'Surrendered' || status === 'Pending Adoption' || status === 'pending') return 'pending'
   if (status === 'Deceased') return 'dead'
   if (status === 'approved' || status === 'confirmed') return 'active'
   return 'adopted'
@@ -60,6 +60,7 @@ export function isListed(d: Dog) {
     d.visible &&
     d.status !== 'Adopted' &&
     d.status !== 'Under Treatment' &&
+    d.status !== 'Surrendered' &&
     d.status !== 'Fostered' &&
     d.status !== 'Deceased'
   )

@@ -15,7 +15,7 @@ import { useAuth } from '../context/AuthContext'
 import { Modal } from '../components/Modal'
 import { ConfirmDialog, useConfirm } from '../components/ConfirmDialog'
 import { useLeaveGuard } from '../components/useLeaveGuard'
-import { ClipboardList, FileBarChart, HandCoins, Lightbulb, Package, HeartHandshake, Inbox, PawPrint, Stethoscope, Syringe, Tag, UserCheck, UserX, X, Reply, Users, Check, Loader2, Send, Trash2, RotateCcw, Plus, CheckCircle2, Image as ImageIcon, Pencil, Sparkles } from 'lucide-react'
+import { ClipboardList, FileBarChart, HandCoins, Lightbulb, Package, HeartHandshake, Inbox, PawPrint, Stethoscope, Tag, UserCheck, UserX, X, Reply, Users, Check, Loader2, Send, Trash2, RotateCcw, Plus, CheckCircle2, Image as ImageIcon, Pencil, Sparkles } from 'lucide-react'
 
 function Kpi({ icon, n, l, tone, to }: { icon: ReactNode; n: ReactNode; l: string; tone?: 'warn' | 'muted'; to?: string }) {
   const cls = 'kpi' + (tone ? ' ' + tone : '') + (to ? ' kpi-link' : '')
@@ -49,7 +49,8 @@ export function DashboardPage() {
 
   const care = dogs.filter(inCare)
   const available = dogs.filter((d) => d.status === 'Available').length
-  const treatment = dogs.filter((d) => d.status === 'Under Treatment').length
+  // Intake records plus registered dogs that can't be adopted right now (surrendered, fostered, hidden).
+  const inIntake = openIntakes.length + care.filter((d) => !isListed(d)).length
   const adopted = dogs.filter((d) => d.status === 'Adopted').length
   const deceased = dogs.filter((d) => d.status === 'Deceased').length
   const pendingApps = adoptions.filter((a) => a.status === 'pending').length
@@ -98,10 +99,11 @@ export function DashboardPage() {
       <p className="page-sub">A quick look at the shelter today.</p>
       {showSummary ? <SummaryReport onClose={() => setShowSummary(false)} /> : null}
       <div className="kpi-grid">
-        <Kpi icon={<PawPrint size={18} />} n={care.length} l="Dogs in care" to="/ops/dogs" />
+        {/* Every dog at the shelter: the Pet Register plus dogs still on the Intake list. */}
+        <Kpi icon={<PawPrint size={18} />} n={care.length + openIntakes.length} l="Dogs in care" to="/ops/intake" />
         <Kpi icon={<Tag size={18} />} n={available} l="Available for adoption" to="/ops/dogs" />
         <Kpi icon={<ClipboardList size={18} />} n={pendingApps} l="Pending applications" tone="warn" to="/ops/adoptions" />
-        <Kpi icon={<Syringe size={18} />} n={treatment} l="Under treatment" to="/ops/intake" />
+        <Kpi icon={<ClipboardList size={18} />} n={inIntake} l="In intake" to="/ops/intake" />
         <Kpi icon={<HeartHandshake size={18} />} n={adopted} l="Adopted" to="/ops/adopted" />
         <Kpi icon={<Stethoscope size={18} />} n={deceased} l="Mortality records" tone="muted" to="/ops/mortality" />
         <Kpi icon={<HandCoins size={18} />} n={peso(donated)} l="Confirmed donations" to="/ops/donations" />
@@ -234,7 +236,7 @@ function DogTable({
           You can restore it there for 7 days, then it is deleted for good.
         </ConfirmDialog>
       ) : null}
-      {peek ? <DogPeek dogId={peek} onClose={() => setPeek(null)} /> : null}
+      {peek ? <DogPeek dogId={peek} staffView onClose={() => setPeek(null)} /> : null}
     </>
   )
 
@@ -332,7 +334,7 @@ export function DogsPage() {
   return (
     <div>
       <h1 className="page-h1">Pet Register</h1>
-      <p className="page-sub">Dogs in care that are up for adoption. Dogs under treatment, fostered, or hidden are on the Intake page; adopted and mortality records have their own pages.</p>
+      <p className="page-sub">Dogs in care that are up for adoption. Surrendered, fostered, or hidden dogs are on the Intake page; adopted and mortality records have their own pages.</p>
       {flash ? <Flash text={flash} onClose={() => setFlash('')} /> : null}
       <div className="staff-toolbar">
         <input className="staff-search" placeholder="Search by name, age, color, or sex" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -404,30 +406,67 @@ export function IntakePage() {
     return null
   }
 
-  const since = (r: Intake) => {
-    const n = calendarDaysSince(r.intake_at)
+  const since = (when: string) => {
+    const n = calendarDaysSince(when)
     return n === 0 ? 'Arrived today' : `${n} day${n === 1 ? '' : 's'}`
   }
-  const n = q.trim().toLowerCase()
-  const list = rows.filter((r) => !n || [r.name, r.reason, r.found_at, r.sex, r.age, r.color, r.breed].join(' ').toLowerCase().includes(n))
 
-  const actions = (r: Intake) => (
+  // Registered dogs on this page: surrendered, fostered, hidden (or an older "Under Treatment").
+  const dogReason = (d: Dog) => (d.status === 'Available' || d.status === 'Pending Adoption' ? 'Hidden' : d.status)
+  async function setDog(d: Dog, status: 'Available' | 'Deceased') {
+    const patch: Partial<Dog> = status === 'Available'
+      ? { status, visible: true, surrendered_at: null }
+      : { status, died_at: new Date().toISOString(), surrendered_at: null }
+    const { error } = await supabase.from('dogs').update(patch).eq('id', d.id)
+    if (error) return error.message
+    if (status === 'Available') {
+      navigate(`/ops/dogs?open=${d.id}`, { state: { flash: `${d.name} is up for adoption again.` } })
+    } else {
+      setFlash(`${d.name} was moved to Mortality records.`)
+      load()
+    }
+    return null
+  }
+
+  type Row = {
+    key: string; name: string; note: string; sex: string; age: string; reason: string; found: string
+    since: string; editTo: string; photo: Pick<Dog, 'name' | 'photo_url'>; finish: (o: 'Available' | 'Deceased') => Promise<string | null>
+    readyBody: string; deadBody: string
+  }
+  const all: Row[] = [
+    ...rows.map((r) => ({
+      key: 'i' + r.id, name: r.name, note: r.notes, sex: r.sex, age: r.age, reason: r.reason, found: r.found_at,
+      since: since(r.intake_at), editTo: `/ops/intake/${r.id}`, photo: r, finish: (o: 'Available' | 'Deceased') => finish(r, o),
+      readyBody: `${r.name} moves from Intake to the Pet Register and appears on the public Adopt page.`,
+      deadBody: `${r.name} moves from Intake to Mortality records.`,
+    })),
+    ...other.map((d) => ({
+      key: 'd' + d.id, name: d.name, note: d.temperament, sex: d.sex, age: d.age, reason: dogReason(d), found: d.found_at || '',
+      since: since(d.surrendered_at || d.intake_at), editTo: `/ops/dogs/${d.id}`, photo: d, finish: (o: 'Available' | 'Deceased') => setDog(d, o),
+      readyBody: `${d.name} becomes Available and appears on the public Adopt page again.`,
+      deadBody: `${d.name} moves from Intake to Mortality records.`,
+    })),
+  ]
+  const n = q.trim().toLowerCase()
+  const list = all.filter((r) => !n || [r.name, r.reason, r.found, r.sex, r.age].join(' ').toLowerCase().includes(n))
+
+  const actions = (r: Row) => (
     <>
-      <Link className="btn btn-ghost" to={`/ops/intake/${r.id}`}>Edit</Link>
+      <Link className="btn btn-ghost" to={r.editTo}>Edit</Link>
       <button className="btn btn-ghost" type="button" onClick={() => confirm({
         title: `Put ${r.name} up for adoption?`,
-        body: `${r.name} moves from Intake to the Pet Register and appears on the public Adopt page.`,
+        body: r.readyBody,
         confirmLabel: 'Yes, ready for adoption',
         busyLabel: 'Moving…',
-        action: () => finish(r, 'Available'),
+        action: () => r.finish('Available'),
       })}>Ready for adoption</button>
       <button className="btn btn-ghost" type="button" onClick={() => confirm({
         title: `Mark ${r.name} as deceased?`,
-        body: `${r.name} moves from Intake to Mortality records.`,
+        body: r.deadBody,
         confirmLabel: 'Mark deceased',
         busyLabel: 'Moving…',
         danger: true,
-        action: () => finish(r, 'Deceased'),
+        action: () => r.finish('Deceased'),
       })}>Mark deceased</button>
     </>
   )
@@ -450,7 +489,7 @@ export function IntakePage() {
         }} />
       </div>
       <p className="page-sub">
-        Dogs that just arrived and can't be adopted yet. Staff only: they are not on the website until they're marked ready for adoption.
+        Dogs that just arrived or were surrendered, and can't be adopted yet. Staff only: they are not on the website until they're marked ready for adoption.
       </p>
       {flash ? <Flash text={flash} onClose={() => setFlash('')} /> : null}
       <div className="staff-toolbar">
@@ -460,16 +499,16 @@ export function IntakePage() {
       {!loaded ? <p className="empty">Loading…</p> : kind === 'phone' ? (
         <div className="dog-list">
           {list.length ? list.map((r) => (
-            <div className="dog-row" key={r.id}>
-              <Link className="dog-row-main" to={`/ops/intake/${r.id}`} aria-label={`Edit ${r.name}`}>
-                <DogPhoto dog={r} className="dog-row-photo" />
+            <div className="dog-row" key={r.key}>
+              <Link className="dog-row-main" to={r.editTo} aria-label={`Edit ${r.name}`}>
+                <DogPhoto dog={r.photo} className="dog-row-photo" />
                 <div className="dog-row-info">
                   <div className="dog-row-top">
                     <b>{r.name}</b>
                     <span className="status pending">{r.reason}</span>
                   </div>
-                  <div className="dog-row-meta">{r.sex} · {r.age} · {since(r)}</div>
-                  {r.found_at ? <div className="dog-row-meta">Found: {r.found_at}</div> : null}
+                  <div className="dog-row-meta">{r.sex} · {r.age} · {r.since}</div>
+                  {r.found ? <div className="dog-row-meta">Found: {r.found}</div> : null}
                 </div>
               </Link>
               <div className="dog-row-actions">{actions(r)}</div>
@@ -484,12 +523,12 @@ export function IntakePage() {
             </thead>
             <tbody>
               {list.length ? list.map((r) => (
-                <tr key={r.id}>
-                  <td><b>{r.name}</b>{r.notes ? <div className="muted intake-note">{r.notes.length > 60 ? r.notes.slice(0, 60) + '…' : r.notes}</div> : null}</td>
+                <tr key={r.key}>
+                  <td><b>{r.name}</b>{r.note ? <div className="muted intake-note">{r.note.length > 60 ? r.note.slice(0, 60) + '…' : r.note}</div> : null}</td>
                   <td>{r.sex} · {r.age}</td>
                   <td><span className="status pending">{r.reason}</span></td>
-                  <td>{r.found_at || '—'}</td>
-                  <td>{since(r)}</td>
+                  <td>{r.found || '—'}</td>
+                  <td>{r.since}</td>
                   <td><div className="inline">{actions(r)}</div></td>
                 </tr>
               )) : <tr><td colSpan={6} className="empty">{q ? 'No intake records match your search.' : 'No dogs in intake right now.'}</td></tr>}
@@ -497,25 +536,6 @@ export function IntakePage() {
           </table>
         </div>
       )}
-      {other.length ? (
-        <>
-          <h2 className="section-h2">Registered dogs not up for adoption</h2>
-          <p className="page-sub">Dogs from the Pet Register that are under treatment, fostered, or hidden. Set them back to Available when they're ready.</p>
-          <DogTable list={other} onChanged={load} extra={(d) => (
-            <button className="btn btn-ghost" type="button" onClick={() => confirm({
-              title: `Put ${d.name} up for adoption?`,
-              body: `${d.name} becomes Available and appears on the public Adopt page.`,
-              confirmLabel: 'Yes, ready for adoption',
-              action: async () => {
-                const { error } = await supabase.from('dogs').update({ status: 'Available', visible: true }).eq('id', d.id)
-                if (error) return error.message
-                load()
-                return null
-              },
-            })}>Ready for adoption</button>
-          )} />
-        </>
-      ) : null}
       {dialog}
     </div>
   )
@@ -947,6 +967,10 @@ export function DogEditPage() {
       color: dog.color || '',
       size: dog.size || 'Medium',
       status: dog.status || 'Available',
+      // When the dog was surrendered (kept while it stays Surrendered).
+      found_at: (dog.found_at || '').trim(),
+      rescued_by: (dog.rescued_by || '').trim(),
+      surrendered_at: dog.status === 'Surrendered' ? dog.surrendered_at || new Date().toISOString() : null,
       vax_5in1: !!dog.vax_5in1,
       anti_rabies: !!dog.anti_rabies,
       dewormed: !!dog.dewormed,
@@ -1091,6 +1115,18 @@ export function DogEditPage() {
           <div><label>Color</label><input value={dog.color || ''} onChange={(e) => setDog({ ...dog, color: e.target.value })} /></div>
           <div><label>Size *</label><select value={dog.size} onChange={(e) => setDog({ ...dog, size: e.target.value as Dog['size'] })}>{SIZES.map((s) => <option key={s}>{s}</option>)}</select></div>
           <div><label>Temperament</label><input value={dog.temperament || ''} onChange={(e) => setDog({ ...dog, temperament: e.target.value })} /></div>
+          {isIntake ? null : (
+            <div>
+              <label>Where it was found <span className="muted">(staff only)</span></label>
+              <input maxLength={200} placeholder="e.g. Brgy. Cogon market" value={dog.found_at || ''} onChange={(e) => setDog({ ...dog, found_at: e.target.value })} />
+            </div>
+          )}
+          {isIntake ? null : (
+            <div>
+              <label>Rescued / brought in by <span className="muted">(staff only)</span></label>
+              <input maxLength={200} value={dog.rescued_by || ''} onChange={(e) => setDog({ ...dog, rescued_by: e.target.value })} />
+            </div>
+          )}
           {isIntake ? (
             <>
               <div><label>Date of intake *</label><input type="date" required value={intake.intake_at} max={localDate()} onChange={(e) => setIntake({ ...intake, intake_at: e.target.value })} /></div>
