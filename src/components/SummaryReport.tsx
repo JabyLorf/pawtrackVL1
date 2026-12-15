@@ -10,8 +10,8 @@ type Period = 'weekly' | 'monthly' | 'annually'
 
 type Raw = {
   intakes: { intake_at: string; moved_dog_id: string | null }[]
-  dogs: { id: string; intake_at: string; died_at: string | null; deleted_at: string | null }[]
-  adoptions: { created_at: string; decided_at: string | null; status: string }[]
+  dogs: { id: string; intake_at: string; died_at: string | null; deleted_at: string | null; adopted_at: string | null; recorded_from: string }[]
+  adoptions: { dog_id: string; created_at: string; decided_at: string | null; status: string }[]
   donations: { created_at: string; amount: number; method: string; status: string }[]
   messages: { created_at: string }[]
 }
@@ -62,6 +62,8 @@ function buckets(period: Period, earliest: Date): Bucket[] {
 
 function summarize(raw: Raw, period: Period) {
   const fromIntake = new Set(raw.intakes.map((i) => i.moved_dog_id).filter(Boolean))
+  // Dogs marked adopted without an application (e.g. from the paper report) count by adopted_at.
+  const withApp = new Set(raw.adoptions.filter((a) => a.status === 'approved').map((a) => a.dog_id))
   const dates = [
     ...raw.intakes.map((i) => i.intake_at),
     ...raw.dogs.map((d) => d.intake_at),
@@ -81,9 +83,10 @@ function summarize(raw: Raw, period: Period) {
       label: b.label,
       values: [
         raw.intakes.filter((i) => within(i.intake_at, b)).length
-          + raw.dogs.filter((d) => !d.deleted_at && !fromIntake.has(d.id) && within(d.intake_at, b)).length,
+          + raw.dogs.filter((d) => !d.deleted_at && !fromIntake.has(d.id) && !d.recorded_from && within(d.intake_at, b)).length,
         raw.adoptions.filter((a) => within(a.created_at, b)).length,
-        raw.adoptions.filter((a) => a.status === 'approved' && within(a.decided_at, b)).length,
+        raw.adoptions.filter((a) => a.status === 'approved' && within(a.decided_at, b)).length
+          + raw.dogs.filter((d) => !d.deleted_at && !withApp.has(d.id) && within(d.adopted_at, b)).length,
         raw.dogs.filter((d) => within(d.died_at, b)).length,
         money.length,
         money.reduce((n, d) => n + Number(d.amount), 0),
@@ -108,8 +111,8 @@ export function SummaryReport({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     Promise.all([
       supabase.from('intakes').select('intake_at, moved_dog_id'),
-      supabase.from('dogs').select('id, intake_at, died_at, deleted_at'),
-      supabase.from('adoptions').select('created_at, decided_at, status'),
+      supabase.from('dogs').select('id, intake_at, died_at, deleted_at, adopted_at, recorded_from'),
+      supabase.from('adoptions').select('dog_id, created_at, decided_at, status'),
       supabase.from('donations').select('created_at, amount, method, status'),
       supabase.from('inbox_messages').select('created_at'),
     ]).then(([i, d, a, dn, m]) => {

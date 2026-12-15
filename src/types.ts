@@ -1,9 +1,10 @@
 // 'client' = community member: active, but no access to the staff desk.
 export type UserRole = 'staff' | 'admin' | 'volunteer' | 'client'
 export type AccountStatus = 'active' | 'pending' | 'suspended'
-export type DogSex = 'Female' | 'Male'
+/** 'Unknown' only for records copied from paper reports. */
+export type DogSex = 'Female' | 'Male' | 'Unknown'
 export type DogAge = 'Puppy' | 'Young Adult' | 'Adult' | 'Senior'
-export type DogSize = 'Small' | 'Medium' | 'Large'
+export type DogSize = 'Small' | 'Medium' | 'Large' | 'Unknown'
 export type DogStatus =
   | 'Available'
   | 'Surrendered'
@@ -113,6 +114,12 @@ export type Dog = {
   found_at?: string
   /** Who rescued or brought the dog in. Staff only, like found_at. */
   rescued_by?: string
+  /** Why the dog died (Deceased only). */
+  death_cause?: DeathCause | null
+  /** When the dog was adopted, for dogs marked adopted without an application. */
+  adopted_at?: string | null
+  /** e.g. 'Dog Monitoring Report' for records copied from a paper report (not counted as arrivals). */
+  recorded_from?: string
 }
 
 /** Reasons offered when adding an intake. Older records may still say "Reported" or "Behavior". */
@@ -214,6 +221,10 @@ export type Activity = {
 export const CARE_STATUSES: DogStatus[] = ['Available', 'Surrendered', 'Pending Adoption', 'Fostered']
 /** Choices in the dog edit form. Surrendered moves the dog to the Intake page. */
 export const ADD_STATUSES: DogStatus[] = ['Available', 'Surrendered']
+/** Causes of death staff can pick; Natural cause is the default. */
+export const DEATH_CAUSES = ['Natural cause', 'Old age', 'Hit and run / accident', 'Sickness / disease'] as const
+export type DeathCause = (typeof DEATH_CAUSES)[number]
+
 export const AGES: DogAge[] = ['Puppy', 'Young Adult', 'Adult', 'Senior']
 export const SEXES: DogSex[] = ['Female', 'Male']
 export const SIZES: DogSize[] = ['Small', 'Medium', 'Large']

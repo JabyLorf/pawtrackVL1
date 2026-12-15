@@ -5,7 +5,7 @@ import { isoDay } from '../lib/csv'
 import { DownloadButton, monthOf } from '../components/DownloadButton'
 import { ago, calendarDaysSince, dogMatches, localDate, inCare, isListed, peso, statusClass } from '../lib/utils'
 import type { Activity, Adoption, Dog, DogStatus, Donation, InboxMessage, Profile } from '../types'
-import { ADD_STATUSES, AGES, INTAKE_REASONS, SEXES, SIZES, type Intake, type IntakeReason } from '../types'
+import { ADD_STATUSES, AGES, DEATH_CAUSES, INTAKE_REASONS, SEXES, SIZES, type DeathCause, type Intake, type IntakeReason } from '../types'
 import { DogPeek } from '../components/DogPeek'
 import { SquareCropper } from '../components/SquareCropper'
 import { SummaryReport } from '../components/SummaryReport'
@@ -76,8 +76,9 @@ export function DashboardPage() {
   })
   const trend = months.map((m) => ({
     ...m,
-    arrived: dogs.filter((d) => isoDay(d.intake_at).startsWith(m.key)).length + openIntakes.filter((i) => isoDay(i.intake_at).startsWith(m.key)).length,
-    adopted: approved.filter((a) => isoDay(a.decided_at).startsWith(m.key)).length,
+    arrived: dogs.filter((d) => !d.recorded_from && isoDay(d.intake_at).startsWith(m.key)).length + openIntakes.filter((i) => isoDay(i.intake_at).startsWith(m.key)).length,
+    adopted: approved.filter((a) => isoDay(a.decided_at).startsWith(m.key)).length
+      + dogs.filter((d) => d.status === 'Adopted' && !approved.some((a) => a.dog_id === d.id) && isoDay(d.adopted_at).startsWith(m.key)).length,
   }))
   const trendMax = Math.max(1, ...trend.flatMap((t) => [t.arrived, t.adopted]))
   const arrived6 = trend.reduce((n, t) => n + t.arrived, 0)
@@ -306,6 +307,19 @@ function Flash({ text, onClose }: { text: string; onClose: () => void }) {
   )
 }
 
+/** Cause of death picker inside the "Mark deceased" dialogs (Natural cause by default). */
+function CausePick({ pick }: { pick: { current: DeathCause } }) {
+  const [value, setValue] = useState<DeathCause>(pick.current)
+  return (
+    <label className="cause-pick">
+      Cause of death
+      <select value={value} onChange={(e) => { pick.current = e.target.value as DeathCause; setValue(pick.current) }}>
+        {DEATH_CAUSES.map((c) => <option key={c}>{c}</option>)}
+      </select>
+    </label>
+  )
+}
+
 export function DogsPage() {
   const { confirm, dialog } = useConfirm()
   const [dogs, setDogs] = useState<Dog[]>([])
@@ -321,10 +335,12 @@ export function DogsPage() {
   }
   useEffect(() => { load() }, [])
 
+  const cause = useRef<DeathCause>('Natural cause')
   async function mark(id: string, status: DogStatus) {
     const patch: Partial<Dog> = { status }
-    if (status === 'Deceased') patch.died_at = new Date().toISOString()
-    if (status === 'Available') patch.died_at = null
+    if (status === 'Deceased') { patch.died_at = new Date().toISOString(); patch.death_cause = cause.current }
+    if (status === 'Adopted') patch.adopted_at = new Date().toISOString()
+    if (status === 'Available') { patch.died_at = null; patch.death_cause = null; patch.adopted_at = null }
     await supabase.from('dogs').update(patch).eq('id', id)
     load()
   }
@@ -352,13 +368,13 @@ export function DogsPage() {
               confirmLabel: 'Mark adopted',
               action: () => mark(d.id, 'Adopted'),
             })}>Mark adopted</button>
-            <button className="btn btn-ghost" type="button" onClick={() => confirm({
+            <button className="btn btn-ghost" type="button" onClick={() => { cause.current = 'Natural cause'; confirm({
               title: `Mark ${d.name} as deceased?`,
-              body: `${d.name} moves to Mortality records and is removed from the adoption list.`,
+              body: <>{d.name} moves to Mortality records and is removed from the adoption list.<CausePick pick={cause} /></>,
               confirmLabel: 'Mark deceased',
               danger: true,
               action: () => mark(d.id, 'Deceased'),
-            })}>Mark deceased</button>
+            }) }}>Mark deceased</button>
           </>
         )}
       />
@@ -392,8 +408,9 @@ export function IntakePage() {
   }
   useEffect(() => { load() }, [])
 
+  const cause = useRef<DeathCause>('Natural cause')
   async function finish(r: Intake, outcome: 'Available' | 'Deceased') {
-    const { data, error } = await supabase.rpc('finish_intake', { p_id: r.id, p_outcome: outcome })
+    const { data, error } = await supabase.rpc('finish_intake', { p_id: r.id, p_outcome: outcome, p_cause: cause.current })
     if (error) return error.message
     if (outcome === 'Available') {
       navigate(`/ops/dogs?open=${data}`, {
@@ -416,7 +433,7 @@ export function IntakePage() {
   async function setDog(d: Dog, status: 'Available' | 'Deceased') {
     const patch: Partial<Dog> = status === 'Available'
       ? { status, visible: true, surrendered_at: null }
-      : { status, died_at: new Date().toISOString(), surrendered_at: null }
+      : { status, died_at: new Date().toISOString(), death_cause: cause.current, surrendered_at: null }
     const { error } = await supabase.from('dogs').update(patch).eq('id', d.id)
     if (error) return error.message
     if (status === 'Available') {
@@ -460,14 +477,14 @@ export function IntakePage() {
         busyLabel: 'Moving…',
         action: () => r.finish('Available'),
       })}>Ready for adoption</button>
-      <button className="btn btn-ghost" type="button" onClick={() => confirm({
+      <button className="btn btn-ghost" type="button" onClick={() => { cause.current = 'Natural cause'; confirm({
         title: `Mark ${r.name} as deceased?`,
-        body: r.deadBody,
+        body: <>{r.deadBody}<CausePick pick={cause} /></>,
         confirmLabel: 'Mark deceased',
         busyLabel: 'Moving…',
         danger: true,
         action: () => r.finish('Deceased'),
-      })}>Mark deceased</button>
+      }) }}>Mark deceased</button>
     </>
   )
 
@@ -619,9 +636,9 @@ export function AdoptedPage() {
           const by = new Map(((a as Approved[]) || []).map((x) => [x.dog_id, x]))
           return {
             headers: ['OSO ID', 'Name', 'Sex', 'Age', 'Breed', 'Color', 'Size', 'Date of intake', 'Adopted on', 'Adopted by', 'Phone', 'Email', 'Address', 'Home', 'Other pets', 'Monthly income'],
-            rows: ((d as Dog[]) || []).filter((x) => !month || monthOf(by.get(x.id)?.decided_at) === month).map((x) => {
+            rows: ((d as Dog[]) || []).filter((x) => !month || monthOf(by.get(x.id)?.decided_at || x.adopted_at) === month).map((x) => {
               const ad = by.get(x.id)
-              return [x.oso_id, x.name, x.sex, x.age, x.breed, x.color, x.size, isoDay(x.intake_at), isoDay(ad?.decided_at),
+              return [x.oso_id, x.name, x.sex, x.age, x.breed, x.color, x.size, isoDay(x.intake_at), isoDay(ad?.decided_at || x.adopted_at),
                 ad?.applicant, ad?.phone, ad?.email, ad?.address, ad?.home, ad?.pets, ad?.monthly_income]
             }),
           }
@@ -636,7 +653,11 @@ export function AdoptedPage() {
         list={list}
         onChanged={load}
         onView={setView}
-        sub={(d) => { const ad = adopters.get(d.id); return ad ? `Adopted by ${ad.applicant}` : 'Adopter not recorded' }}
+        sub={(d) => {
+          const ad = adopters.get(d.id)
+          if (ad) return `Adopted by ${ad.applicant}`
+          return d.adopted_at ? `Adopted ${new Date(d.adopted_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })} · adopter not recorded` : 'Adopter not recorded'
+        }}
         extra={(d) => <button className="btn btn-ghost" type="button" onClick={() => confirm({
           title: `Make ${d.name} available again?`,
           body: `${d.name} goes back to the Pet Register and the adoption list.`,
@@ -673,12 +694,12 @@ export function MortalityPage() {
   const { confirm, dialog } = useConfirm()
   const [dogs, setDogs] = useState<Dog[]>([])
   async function load() {
-    const { data } = await supabase.from('dogs').select('*').eq('status', 'Deceased')
+    const { data } = await supabase.from('dogs').select('*').eq('status', 'Deceased').order('died_at', { ascending: false })
     setDogs((data as Dog[]) || [])
   }
   useEffect(() => { load() }, [])
   async function restore(id: string) {
-    await supabase.from('dogs').update({ status: 'Available', died_at: null }).eq('id', id)
+    await supabase.from('dogs').update({ status: 'Available', died_at: null, death_cause: null }).eq('id', id)
     load()
   }
   return (
@@ -688,15 +709,17 @@ export function MortalityPage() {
         <DownloadButton name="pawtrack-mortality" dateLabel="date of death" build={async (month) => {
           const { data } = await supabase.from('dogs').select('*').eq('status', 'Deceased').order('died_at', { ascending: false })
           return {
-            headers: ['OSO ID', 'Name', 'Sex', 'Age', 'Breed', 'Color', 'Size', 'Date of intake', 'Date of death', 'Days in care', '5-in-1 vaccine', 'Anti-rabies', 'Dewormed', 'Spayed / neutered'],
-            rows: ((data as Dog[]) || []).filter((x) => !month || monthOf(x.died_at) === month).map((x) => [x.oso_id, x.name, x.sex, x.age, x.breed, x.color, x.size, isoDay(x.intake_at), isoDay(x.died_at),
+            headers: ['OSO ID', 'Name', 'Sex', 'Age', 'Breed', 'Color', 'Size', 'Date of intake', 'Date of death', 'Cause of death', 'Days in care', '5-in-1 vaccine', 'Anti-rabies', 'Dewormed', 'Spayed / neutered', 'Recorded from'],
+            rows: ((data as Dog[]) || []).filter((x) => !month || monthOf(x.died_at) === month).map((x) => [x.oso_id, x.name, x.sex, x.age, x.breed, x.color, x.size, isoDay(x.intake_at), isoDay(x.died_at), x.death_cause || 'Natural cause',
               x.died_at ? Math.max(0, Math.round((new Date(x.died_at).getTime() - new Date(x.intake_at).getTime()) / 86400000)) : '',
-              yes(x.vax_5in1), yes(x.anti_rabies), yes(x.dewormed), yes(x.spayed)]),
+              yes(x.vax_5in1), yes(x.anti_rabies), yes(x.dewormed), yes(x.spayed), x.recorded_from || '']),
           }
         }} />
       </div>
       <p className="page-sub">Deceased dogs are kept here and are not listed for adoption.</p>
-      <DogTable list={dogs} onChanged={load} extra={(d) => <button className="btn btn-ghost" type="button" onClick={() => confirm({
+      <DogTable list={dogs} onChanged={load}
+        sub={(d) => `Died ${d.died_at ? new Date(d.died_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : ''} · ${d.death_cause || 'Natural cause'}`}
+        extra={(d) => <button className="btn btn-ghost" type="button" onClick={() => confirm({
         title: `Make ${d.name} available again?`,
         body: `${d.name} goes back to the Pet Register and the adoption list.`,
         confirmLabel: 'Make available',
@@ -969,6 +992,7 @@ export function DogEditPage() {
       status: dog.status || 'Available',
       // When the dog was surrendered (kept while it stays Surrendered).
       found_at: (dog.found_at || '').trim(),
+      death_cause: dog.status === 'Deceased' ? dog.death_cause || 'Natural cause' : null,
       rescued_by: (dog.rescued_by || '').trim(),
       surrendered_at: dog.status === 'Surrendered' ? dog.surrendered_at || new Date().toISOString() : null,
       vax_5in1: !!dog.vax_5in1,
@@ -1109,11 +1133,19 @@ export function DogEditPage() {
             )}
           </div>
           )}
-          <div><label>Sex *</label><select value={dog.sex} onChange={(e) => setDog({ ...dog, sex: e.target.value as Dog['sex'] })}>{SEXES.map((s) => <option key={s}>{s}</option>)}</select></div>
+          {dog.status === 'Deceased' ? (
+            <div>
+              <label>Cause of death</label>
+              <select value={dog.death_cause || 'Natural cause'} onChange={(e) => setDog({ ...dog, death_cause: e.target.value as DeathCause })}>
+                {DEATH_CAUSES.map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </div>
+          ) : null}
+          <div><label>Sex *</label><select value={dog.sex} onChange={(e) => setDog({ ...dog, sex: e.target.value as Dog['sex'] })}>{SEXES.concat(SEXES.includes(dog.sex as Dog['sex']) || !dog.sex ? [] : [dog.sex as Dog['sex']]).map((s) => <option key={s}>{s}</option>)}</select></div>
           <div><label>Age *</label><select value={dog.age} onChange={(e) => setDog({ ...dog, age: e.target.value as Dog['age'] })}>{AGES.map((s) => <option key={s}>{s}</option>)}</select></div>
           <div><label>Breed</label><input value={dog.breed || ''} onChange={(e) => setDog({ ...dog, breed: e.target.value })} /></div>
           <div><label>Color</label><input value={dog.color || ''} onChange={(e) => setDog({ ...dog, color: e.target.value })} /></div>
-          <div><label>Size *</label><select value={dog.size} onChange={(e) => setDog({ ...dog, size: e.target.value as Dog['size'] })}>{SIZES.map((s) => <option key={s}>{s}</option>)}</select></div>
+          <div><label>Size *</label><select value={dog.size} onChange={(e) => setDog({ ...dog, size: e.target.value as Dog['size'] })}>{SIZES.concat(SIZES.includes(dog.size as Dog['size']) || !dog.size ? [] : [dog.size as Dog['size']]).map((s) => <option key={s}>{s}</option>)}</select></div>
           <div><label>Temperament</label><input value={dog.temperament || ''} onChange={(e) => setDog({ ...dog, temperament: e.target.value })} /></div>
           {isIntake ? null : (
             <div>
