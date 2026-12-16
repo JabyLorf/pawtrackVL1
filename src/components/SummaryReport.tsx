@@ -31,7 +31,13 @@ const COLUMNS = [
 
 const peso = (n: number) => '₱' + n.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-function buckets(period: Period, earliest: Date): Bucket[] {
+const monthBucket = (y: number, m: number): Bucket => {
+  const start = new Date(y, m, 1)
+  return { key: isoDay(start).slice(0, 7), label: start.toLocaleDateString('en-PH', { month: 'long', year: 'numeric' }), start, end: new Date(y, m + 1, 1) }
+}
+
+/** Weekly: the last 12 weeks. Monthly: the one month picked. Annually: each month of the year picked. */
+function buckets(period: Period, month: string, year: number): Bucket[] {
   const out: Bucket[] = []
   const now = new Date()
   if (period === 'weekly') {
@@ -45,33 +51,30 @@ function buckets(period: Period, earliest: Date): Bucket[] {
       out.push({ key: isoDay(start), label: `${f(start)} – ${f(last)}, ${last.getFullYear()}`, start, end })
     }
   } else if (period === 'monthly') {
-    for (let i = 11; i >= 0; i--) {
-      const start = new Date(now.getFullYear(), now.getMonth() - i, 1)
-      const end = new Date(start.getFullYear(), start.getMonth() + 1, 1)
-      out.push({ key: isoDay(start).slice(0, 7), label: start.toLocaleDateString('en-PH', { month: 'long', year: 'numeric' }), start, end })
-    }
+    const [y, m] = month.split('-').map(Number)
+    out.push(monthBucket(y, m - 1))
   } else {
-    // Every year that has records, up to the last 5 years.
-    const first = Math.max(earliest.getFullYear(), now.getFullYear() - 4)
-    for (let y = first; y <= now.getFullYear(); y++) {
-      out.push({ key: String(y), label: String(y), start: new Date(y, 0, 1), end: new Date(y + 1, 0, 1) })
-    }
+    for (let m = 0; m < 12; m++) out.push(monthBucket(year, m))
   }
   return out
 }
 
-function summarize(raw: Raw, period: Period) {
-  const fromIntake = new Set(raw.intakes.map((i) => i.moved_dog_id).filter(Boolean))
-  // Dogs marked adopted without an application (e.g. from the paper report) count by adopted_at.
-  const withApp = new Set(raw.adoptions.filter((a) => a.status === 'approved').map((a) => a.dog_id))
+/** The first year that has any record, for the year picker. */
+function firstYear(raw: Raw) {
   const dates = [
     ...raw.intakes.map((i) => i.intake_at),
     ...raw.dogs.map((d) => d.intake_at),
     ...raw.adoptions.map((a) => a.created_at),
     ...raw.donations.map((d) => d.created_at),
   ].filter(Boolean).map((s) => new Date(s).getTime())
-  const earliest = new Date(dates.length ? Math.min(...dates) : Date.now())
-  const list = buckets(period, earliest)
+  return new Date(dates.length ? Math.min(...dates) : Date.now()).getFullYear()
+}
+
+function summarize(raw: Raw, period: Period, month: string, year: number) {
+  const fromIntake = new Set(raw.intakes.map((i) => i.moved_dog_id).filter(Boolean))
+  // Dogs marked adopted without an application (e.g. from the paper report) count by adopted_at.
+  const withApp = new Set(raw.adoptions.filter((a) => a.status === 'approved').map((a) => a.dog_id))
+  const list = buckets(period, month, year)
   const within = (s: string | null | undefined, b: Bucket) => {
     if (!s) return false
     const t = new Date(s).getTime()
@@ -99,7 +102,10 @@ function summarize(raw: Raw, period: Period) {
   return { rows, totals }
 }
 
-const PERIOD_LABEL: Record<Period, string> = { weekly: 'Weekly (last 12 weeks)', monthly: 'Monthly (last 12 months)', annually: 'Annually (by year)' }
+const nowMonth = () => isoDay(new Date()).slice(0, 7)
+const monthName = (ym: string) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })
+const periodLabel = (p: Period, month: string, year: number) =>
+  p === 'weekly' ? 'Weekly (last 12 weeks)' : p === 'monthly' ? `Monthly: ${monthName(month)}` : `Annually: ${year}, month by month`
 
 /** "Summary report" on the dashboard: shelter totals per week, month or year; download or print. */
 export function SummaryReport({ onClose }: { onClose: () => void }) {
@@ -107,6 +113,8 @@ export function SummaryReport({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState('')
   const [period, setPeriod] = useState<Period>('monthly')
   const [note, setNote] = useState('')
+  const [month, setMonth] = useState(nowMonth())
+  const [year, setYear] = useState(new Date().getFullYear())
 
   useEffect(() => {
     Promise.all([
@@ -122,15 +130,24 @@ export function SummaryReport({ onClose }: { onClose: () => void }) {
     })
   }, [])
 
-  const report = useMemo(() => (raw ? summarize(raw, period) : null), [raw, period])
+  const report = useMemo(() => (raw ? summarize(raw, period, month, year) : null), [raw, period, month, year])
+  const years = useMemo(() => {
+    const now = new Date().getFullYear()
+    const out: number[] = []
+    for (let y = now; y >= Math.min(raw ? firstYear(raw) : now, now); y--) out.push(y)
+    return out
+  }, [raw])
+  // One month has no total row; weeks and years do.
+  const showTotal = period !== 'monthly'
+  const fileTag = period === 'monthly' ? month : period === 'annually' ? String(year) : 'weekly'
   const fmt = (v: number, i: number) => (i === 5 ? peso(v) : String(v))
 
   async function download() {
     if (!report) return
     setNote('')
     const rows = report.rows.map((r) => [r.label, ...r.values.map((v, i) => (i === 5 ? v.toFixed(2) : v))])
-    rows.push(['Total', ...report.totals.map((v, i) => (i === 5 ? v.toFixed(2) : v))])
-    const msg = await downloadCsv(`pawtrack-summary-${period}`, ['Period', ...COLUMNS], rows)
+    if (showTotal) rows.push(['Total', ...report.totals.map((v, i) => (i === 5 ? v.toFixed(2) : v))])
+    const msg = await downloadCsv(`pawtrack-summary-${fileTag}`, ['Period', ...COLUMNS], rows)
     if (msg) setNote(msg)
   }
 
@@ -138,7 +155,7 @@ export function SummaryReport({ onClose }: { onClose: () => void }) {
     if (!report) return
     const head = ['Period', ...COLUMNS].map((h) => `<th>${h}</th>`).join('')
     const body = report.rows.map((r) => `<tr><td>${r.label}</td>${r.values.map((v, i) => `<td>${fmt(v, i)}</td>`).join('')}</tr>`).join('')
-    const total = `<tr class="t"><td>Total</td>${report.totals.map((v, i) => `<td>${fmt(v, i)}</td>`).join('')}</tr>`
+    const total = !showTotal ? '' : `<tr class="t"><td>Total</td>${report.totals.map((v, i) => `<td>${fmt(v, i)}</td>`).join('')}</tr>`
     const w = window.open('', '_blank')
     if (!w) { setNote('Allow pop-ups for this site to print the report.'); return }
     w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>PawTrack summary report</title>
@@ -146,7 +163,7 @@ export function SummaryReport({ onClose }: { onClose: () => void }) {
       table{border-collapse:collapse;width:100%;font-size:11px}th,td{border:1px solid #999;padding:5px 6px;text-align:right}
       th{background:#e7f3f1}td:first-child,th:first-child{text-align:left}tr.t td{font-weight:bold;background:#f4f4f4}</style></head>
       <body><h1>Ormoc Strays Oasis — PawTrack summary report</h1>
-      <p>${PERIOD_LABEL[period]} · generated ${new Date().toLocaleString('en-PH')}</p>
+      <p>${periodLabel(period, month, year)} · generated ${new Date().toLocaleString('en-PH')}</p>
       <table><thead><tr>${head}</tr></thead><tbody>${body}${total}</tbody></table></body></html>`)
     w.document.close()
     w.focus()
@@ -168,12 +185,20 @@ export function SummaryReport({ onClose }: { onClose: () => void }) {
               </button>
             ))}
           </div>
+          {period === 'monthly' ? (
+            <input className="summary-pick" type="month" aria-label="Month" value={month} max={nowMonth()}
+              onChange={(e) => e.target.value && setMonth(e.target.value)} />
+          ) : period === 'annually' ? (
+            <select className="summary-pick" aria-label="Year" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+              {years.map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+          ) : null}
           <div className="summary-actions">
             <button className="btn btn-light btn-sm" type="button" onClick={download} disabled={!report}><Download size={15} /> Download</button>
             {!isNativeApp ? <button className="btn btn-light btn-sm" type="button" onClick={print} disabled={!report}><Printer size={15} /> Print</button> : null}
           </div>
         </div>
-        <p className="muted small">{PERIOD_LABEL[period]}. Arrivals count intake and directly added dogs once; money totals count confirmed donations only.</p>
+        <p className="muted small">{periodLabel(period, month, year)}. Arrivals count intake and directly added dogs once; money totals count confirmed donations only.</p>
         {error ? <p className="err">{error}</p> : null}
         {note ? <p className="muted">{note}</p> : null}
         {!report ? <p className="empty"><Loader2 size={18} className="spin" /> Loading…</p> : (
@@ -184,7 +209,7 @@ export function SummaryReport({ onClose }: { onClose: () => void }) {
                 {report.rows.map((r) => (
                   <tr key={r.label}><td>{r.label}</td>{r.values.map((v, i) => <td key={i} className={v ? '' : 'zero'}>{fmt(v, i)}</td>)}</tr>
                 ))}
-                <tr className="total"><td>Total</td>{report.totals.map((v, i) => <td key={i}>{fmt(v, i)}</td>)}</tr>
+                {showTotal ? <tr className="total"><td>Total</td>{report.totals.map((v, i) => <td key={i}>{fmt(v, i)}</td>)}</tr> : null}
               </tbody>
             </table>
           </div>

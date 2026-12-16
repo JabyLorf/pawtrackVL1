@@ -1432,6 +1432,119 @@ type DonationEdit = { amount: number; method: string; reference: string; name: s
 const DONATION_METHODS = ['GCash', 'GoTyme', 'Bank Transfer', 'Cash / Walk-in', 'In-kind Donation']
 const DONATION_PURPOSES = ['General Fund', 'Dog Food & Supplies', 'Veterinary Care', 'Spay & Neuter Program', 'Shelter Upkeep']
 
+/** Staff record a donation by hand: saved as confirmed, dated the day it was received, no email sent. */
+function AddDonation({ onClose, onSaved }: { onClose: () => void; onSaved: (msg: string) => void }) {
+  const [name, setName] = useState('')
+  const [kind, setKind] = useState<'money' | 'goods'>('money')
+  const [amount, setAmount] = useState('')
+  const [method, setMethod] = useState('Cash / Walk-in')
+  const [purpose, setPurpose] = useState('General Fund')
+  const [reference, setReference] = useState('')
+  const [items, setItems] = useState('')
+  const [received, setReceived] = useState(localDate())
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const goods = kind === 'goods'
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    if (!goods && !/^[1-9]\d{0,5}$/.test(amount)) { setError('Amount must be a whole number from 1 to 999,999.'); return }
+    if (goods && !items.trim()) { setError('List the food or supplies donated.'); return }
+    if (!received || received > localDate()) { setError('Pick the date the donation was received (not a future date).'); return }
+    setBusy(true)
+    setError('')
+    const { error } = await supabase.rpc('record_donation', {
+      p_name: name.trim(),
+      p_amount: goods ? Number(amount || 0) : Number(amount),
+      p_method: goods ? 'In-kind Donation' : method,
+      p_purpose: goods ? 'Dog Food & Supplies' : purpose,
+      p_received: received,
+      p_reference: goods ? '' : reference.trim(),
+      p_items: goods ? items.trim() : '',
+      p_message: note.trim(),
+    })
+    setBusy(false)
+    if (error) { setError(error.message); return }
+    onSaved(`${goods ? 'Food & supplies' : peso(Number(amount))} from ${name.trim() || 'Anonymous'} recorded.`)
+  }
+
+  return (
+    <Modal onClose={onClose}>
+      <div className="create-head"><b>Add a donation</b><button className="chat-x" type="button" onClick={onClose} aria-label="Close"><X size={18} /></button></div>
+      <form className="adopt-card-body" onSubmit={save}>
+        <p className="muted">For donations received at the shelter or from past records. It is saved as confirmed and counts in the totals right away. No email is sent.</p>
+        <div className="seg" role="tablist" aria-label="Donation type" style={{ marginBottom: 12 }}>
+          <button type="button" role="tab" aria-selected={!goods} className={'seg-btn' + (!goods ? ' on' : '')} onClick={() => setKind('money')}>Money</button>
+          <button type="button" role="tab" aria-selected={goods} className={'seg-btn' + (goods ? ' on' : '')} onClick={() => setKind('goods')}>Food & supplies</button>
+        </div>
+        <div className="form-grid">
+          <div>
+            <label htmlFor="a-name">Donor name <span className="muted">(blank = Anonymous)</span></label>
+            <input id="a-name" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
+          </div>
+          <div>
+            <label htmlFor="a-date">Date received *</label>
+            <input id="a-date" type="date" value={received} max={localDate()} onChange={(e) => setReceived(e.target.value)} />
+          </div>
+          {goods ? (
+            <>
+              <div className="full">
+                <label htmlFor="a-items">Items donated *</label>
+                <textarea id="a-items" rows={2} maxLength={500} value={items} placeholder="e.g. 2 sacks of dog food, 1 box of dewormer" onChange={(e) => setItems(e.target.value)} />
+              </div>
+              <div>
+                <label htmlFor="a-value">Estimated value <span className="muted">(optional)</span></label>
+                <div className="peso-input">
+                  <span aria-hidden="true">₱</span>
+                  <input id="a-value" inputMode="numeric" value={amount}
+                    onChange={(e) => setAmount(e.target.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 6))} />
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <label htmlFor="a-amount">Amount *</label>
+                <div className="peso-input">
+                  <span aria-hidden="true">₱</span>
+                  <input id="a-amount" inputMode="numeric" value={amount}
+                    onChange={(e) => setAmount(e.target.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 6))} />
+                </div>
+              </div>
+              <div>
+                <label htmlFor="a-method">Paid with</label>
+                <select id="a-method" value={method} onChange={(e) => setMethod(e.target.value)}>
+                  {DONATION_METHODS.filter((m) => m !== 'In-kind Donation').map((m) => <option key={m}>{m}</option>)}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="a-ref">Reference no. <span className="muted">(optional)</span></label>
+                <input id="a-ref" value={reference} maxLength={80} onChange={(e) => setReference(e.target.value)} />
+              </div>
+              <div>
+                <label htmlFor="a-purpose">Purpose</label>
+                <select id="a-purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)}>
+                  {DONATION_PURPOSES.map((p) => <option key={p}>{p}</option>)}
+                </select>
+              </div>
+            </>
+          )}
+          <div className="full">
+            <label htmlFor="a-note">Note <span className="muted">(optional)</span></label>
+            <input id="a-note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+          </div>
+        </div>
+        {error ? <p className="err">{error}</p> : null}
+        <div className="dialog-actions">
+          <button className="btn btn-light" type="button" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Add donation'}</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
 function EditDonation({ d, onClose, onSave }: { d: Donation; onClose: () => void; onSave: (next: DonationEdit) => void }) {
   const [amount, setAmount] = useState(String(Math.round(Number(d.amount))))
   const [method, setMethod] = useState<string>(d.method)
@@ -1510,6 +1623,7 @@ export function DonationsPage() {
   const [rows, setRows] = useState<Donation[]>([])
   const { isAdmin } = useAuth()
   const [editing, setEditing] = useState<Donation | null>(null)
+  const [adding, setAdding] = useState(false)
   const [reject, setReject] = useState<Donation | null>(null)
   const [receiptUrl, setReceiptUrl] = useState('')
   const [flash, setFlash] = useState('')
@@ -1634,6 +1748,10 @@ export function DonationsPage() {
       </div>
       <p className="page-sub">Check each donation against GCash or the bank before confirming. Only confirmed donations count in the total.</p>
       {flash ? <Flash text={flash} onClose={() => setFlash('')} /> : null}
+      <div className="staff-toolbar">
+        <span />
+        <button className="btn btn-primary" type="button" onClick={() => setAdding(true)}><Plus size={16} /> Add a donation</button>
+      </div>
       <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
         <Kpi icon={<HandCoins size={18} />} n={peso(total)} l="Confirmed donations" />
         <Kpi icon={<ClipboardList size={18} />} n={`${pending.length} · ${peso(waiting)}`} l="Waiting to confirm" tone="warn" />
@@ -1680,6 +1798,7 @@ export function DonationsPage() {
           <div className="adopt-card-body"><img src={receiptUrl} alt="Donation receipt" style={{ width: '100%', borderRadius: 10 }} /></div>
         </Modal>
       ) : null}
+      {adding ? <AddDonation onClose={() => setAdding(false)} onSaved={(msg) => { setAdding(false); setFlash(msg); load() }} /> : null}
       {editing ? (
         <EditDonation
           d={editing}
