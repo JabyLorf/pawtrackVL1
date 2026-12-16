@@ -5,6 +5,7 @@ import { DeviceProvider } from './context/DeviceContext'
 import { OpsLayout } from './components/OpsLayout'
 import { AppBackHandler } from './components/AppBackHandler'
 import { PushSetup } from './components/PushSetup'
+import { UpdateNotice } from './components/UpdateNotice'
 import { AdoptPage, HomePage } from './pages/PublicPages'
 import { AboutPage, ContactPage, DonatePage } from './pages/SitePages'
 import { StaffApplyPage, StaffLoginPage } from './pages/AuthPages'
@@ -31,6 +32,7 @@ function Root() {
     <>
       <AppBackHandler />
       <PushSetup />
+      <UpdateNotice />
       <KeyboardAware />
       <Outlet />
     </>

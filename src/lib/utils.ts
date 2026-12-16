@@ -73,8 +73,15 @@ export function inCare(d: Dog) {
   return d.status !== 'Adopted' && d.status !== 'Deceased'
 }
 
+/** True when every word typed starts a word in the fields, so "male" does not match "Female". */
+export function textMatches(fields: (string | null | undefined)[], q: string) {
+  const words = (s: string) => s.toLowerCase().split(/[^a-z0-9ñ]+/i).filter(Boolean)
+  const want = words(q)
+  if (!want.length) return true
+  const have = words(fields.filter(Boolean).join(' '))
+  return want.every((w) => have.some((h) => h.startsWith(w)))
+}
+
 export function dogMatches(d: Dog, q: string) {
-  const n = q.trim().toLowerCase()
-  if (!n) return true
-  return [d.name, d.age, d.color, d.sex, d.breed, d.status].join(' ').toLowerCase().includes(n)
+  return textMatches([d.name, d.age, d.color, d.sex, d.breed, d.status], q)
 }

@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { supabase } from '../lib/supabase'
 import { isoDay } from '../lib/csv'
 import { DownloadButton, monthOf } from '../components/DownloadButton'
-import { ago, calendarDaysSince, dogMatches, localDate, inCare, isListed, peso, statusClass } from '../lib/utils'
+import { ago, calendarDaysSince, dogMatches, localDate, inCare, isListed, peso, statusClass, textMatches } from '../lib/utils'
 import type { Activity, Adoption, Dog, DogStatus, Donation, InboxMessage, Profile } from '../types'
 import { ADD_STATUSES, AGES, DEATH_CAUSES, INTAKE_REASONS, SEXES, SIZES, type DeathCause, type Intake, type IntakeReason } from '../types'
 import { DogPeek } from '../components/DogPeek'
@@ -446,26 +446,25 @@ export function IntakePage() {
   }
 
   type Row = {
-    key: string; name: string; note: string; sex: string; age: string; reason: string; found: string
+    key: string; name: string; note: string; sex: string; age: string; color: string; breed: string; reason: string; found: string
     since: string; editTo: string; photo: Pick<Dog, 'name' | 'photo_url'>; finish: (o: 'Available' | 'Deceased') => Promise<string | null>
     readyBody: string; deadBody: string
   }
   const all: Row[] = [
     ...rows.map((r) => ({
-      key: 'i' + r.id, name: r.name, note: r.notes, sex: r.sex, age: r.age, reason: r.reason, found: r.found_at,
+      key: 'i' + r.id, name: r.name, note: r.notes, sex: r.sex, age: r.age, color: r.color, breed: r.breed, reason: r.reason, found: r.found_at,
       since: since(r.intake_at), editTo: `/ops/intake/${r.id}`, photo: r, finish: (o: 'Available' | 'Deceased') => finish(r, o),
       readyBody: `${r.name} moves from Intake to the Pet Register and appears on the public Adopt page.`,
       deadBody: `${r.name} moves from Intake to Mortality records.`,
     })),
     ...other.map((d) => ({
-      key: 'd' + d.id, name: d.name, note: d.temperament, sex: d.sex, age: d.age, reason: dogReason(d), found: d.found_at || '',
+      key: 'd' + d.id, name: d.name, note: d.temperament, sex: d.sex, age: d.age, color: d.color, breed: d.breed, reason: dogReason(d), found: d.found_at || '',
       since: since(d.surrendered_at || d.intake_at), editTo: `/ops/dogs/${d.id}`, photo: d, finish: (o: 'Available' | 'Deceased') => setDog(d, o),
       readyBody: `${d.name} becomes Available and appears on the public Adopt page again.`,
       deadBody: `${d.name} moves from Intake to Mortality records.`,
     })),
   ]
-  const n = q.trim().toLowerCase()
-  const list = all.filter((r) => !n || [r.name, r.reason, r.found, r.sex, r.age].join(' ').toLowerCase().includes(n))
+  const list = all.filter((r) => textMatches([r.name, r.color, r.sex, r.breed, r.age, r.reason, r.found], q))
 
   const actions = (r: Row) => (
     <>
@@ -510,7 +509,7 @@ export function IntakePage() {
       </p>
       {flash ? <Flash text={flash} onClose={() => setFlash('')} /> : null}
       <div className="staff-toolbar">
-        <input className="staff-search" placeholder="Search by name, reason, or where found" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="staff-search" placeholder="Search by name, color, sex, breed, reason, or where found" value={q} onChange={(e) => setQ(e.target.value)} />
         <button className="btn btn-primary" type="button" onClick={() => navigate('/ops/dogs/new?kind=intake')}><Plus size={16} /> Add to Intake</button>
       </div>
       {!loaded ? <p className="empty">Loading…</p> : kind === 'phone' ? (
@@ -693,6 +692,7 @@ export function AdoptedPage() {
 export function MortalityPage() {
   const { confirm, dialog } = useConfirm()
   const [dogs, setDogs] = useState<Dog[]>([])
+  const [q, setQ] = useState('')
   async function load() {
     const { data } = await supabase.from('dogs').select('*').eq('status', 'Deceased').order('died_at', { ascending: false })
     setDogs((data as Dog[]) || [])
@@ -717,7 +717,10 @@ export function MortalityPage() {
         }} />
       </div>
       <p className="page-sub">Deceased dogs are kept here and are not listed for adoption.</p>
-      <DogTable list={dogs} onChanged={load}
+      <div className="staff-toolbar">
+        <input className="staff-search" type="search" placeholder="Search by name, color, sex, breed, or cause of death" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      <DogTable list={dogs.filter((d) => textMatches([d.name, d.color, d.sex, d.breed, d.age, d.oso_id, d.death_cause || 'Natural cause'], q))} onChanged={load}
         sub={(d) => `Died ${d.died_at ? new Date(d.died_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : ''} · ${d.death_cause || 'Natural cause'}`}
         extra={(d) => <button className="btn btn-ghost" type="button" onClick={() => confirm({
         title: `Make ${d.name} available again?`,
