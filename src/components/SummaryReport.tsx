@@ -13,7 +13,6 @@ type Raw = {
   dogs: { id: string; intake_at: string; died_at: string | null; deleted_at: string | null; adopted_at: string | null; recorded_from: string }[]
   adoptions: { dog_id: string; created_at: string; decided_at: string | null; status: string }[]
   donations: { created_at: string; amount: number; method: string; status: string }[]
-  messages: { created_at: string }[]
 }
 
 type Bucket = { key: string; label: string; start: Date; end: Date }
@@ -26,7 +25,6 @@ const COLUMNS = [
   'Money donations (confirmed)',
   'Amount donated (PHP)',
   'Food & supplies offers',
-  'Messages received',
 ] as const
 
 const peso = (n: number) => '₱' + n.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -51,8 +49,14 @@ function buckets(period: Period, month: string, year: number): Bucket[] {
       out.push({ key: isoDay(start), label: `${f(start)} – ${f(last)}, ${last.getFullYear()}`, start, end })
     }
   } else if (period === 'monthly') {
+    // Each date of the month picked (up to today for the current month).
     const [y, m] = month.split('-').map(Number)
-    out.push(monthBucket(y, m - 1))
+    const days = new Date(y, m, 0).getDate()
+    for (let day = 1; day <= days; day++) {
+      const start = new Date(y, m - 1, day)
+      if (start > now) break
+      out.push({ key: isoDay(start), label: start.toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' }), start, end: new Date(y, m - 1, day + 1) })
+    }
   } else {
     for (let m = 0; m < 12; m++) out.push(monthBucket(year, m))
   }
@@ -94,7 +98,6 @@ function summarize(raw: Raw, period: Period, month: string, year: number) {
         money.length,
         money.reduce((n, d) => n + Number(d.amount), 0),
         raw.donations.filter((d) => d.method === 'In-kind Donation' && d.status !== 'rejected' && within(d.created_at, b)).length,
-        raw.messages.filter((m) => within(m.created_at, b)).length,
       ],
     }
   })
@@ -105,7 +108,7 @@ function summarize(raw: Raw, period: Period, month: string, year: number) {
 const nowMonth = () => isoDay(new Date()).slice(0, 7)
 const monthName = (ym: string) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })
 const periodLabel = (p: Period, month: string, year: number) =>
-  p === 'weekly' ? 'Weekly (last 12 weeks)' : p === 'monthly' ? `Monthly: ${monthName(month)}` : `Annually: ${year}, month by month`
+  p === 'weekly' ? 'Weekly (last 12 weeks)' : p === 'monthly' ? `Monthly: ${monthName(month)}, day by day` : `Annually: ${year}, month by month`
 
 /** "Summary report" on the dashboard: shelter totals per week, month or year; download or print. */
 export function SummaryReport({ onClose }: { onClose: () => void }) {
@@ -122,11 +125,10 @@ export function SummaryReport({ onClose }: { onClose: () => void }) {
       supabase.from('dogs').select('id, intake_at, died_at, deleted_at, adopted_at, recorded_from'),
       supabase.from('adoptions').select('dog_id, created_at, decided_at, status'),
       supabase.from('donations').select('created_at, amount, method, status'),
-      supabase.from('inbox_messages').select('created_at'),
-    ]).then(([i, d, a, dn, m]) => {
-      const err = [i, d, a, dn, m].find((r) => r.error)
+    ]).then(([i, d, a, dn]) => {
+      const err = [i, d, a, dn].find((r) => r.error)
       if (err?.error) { setError(err.error.message); return }
-      setRaw({ intakes: i.data || [], dogs: d.data || [], adoptions: a.data || [], donations: dn.data || [], messages: m.data || [] } as Raw)
+      setRaw({ intakes: i.data || [], dogs: d.data || [], adoptions: a.data || [], donations: dn.data || [] } as Raw)
     })
   }, [])
 
@@ -137,8 +139,7 @@ export function SummaryReport({ onClose }: { onClose: () => void }) {
     for (let y = now; y >= Math.min(raw ? firstYear(raw) : now, now); y--) out.push(y)
     return out
   }, [raw])
-  // One month has no total row; weeks and years do.
-  const showTotal = period !== 'monthly'
+  const showTotal = true
   const fileTag = period === 'monthly' ? month : period === 'annually' ? String(year) : 'weekly'
   const fmt = (v: number, i: number) => (i === 5 ? peso(v) : String(v))
 
