@@ -876,7 +876,10 @@ export function DogEditPage() {
   // What the form looked like when it opened, to tell if anything was typed.
   const [original, setOriginal] = useState(() => JSON.stringify(dog))
   const [originalIntake, setOriginalIntake] = useState(() => JSON.stringify(intake))
-  const dirty = JSON.stringify(dog) !== original || JSON.stringify(intake) !== originalIntake || !!file || !!pupName.trim()
+  // Date of intake for dogs up for adoption: kept as saved unless staff change it.
+  const [arrived, setArrived] = useState(localDate())
+  const [originalArrived, setOriginalArrived] = useState(localDate())
+  const dirty = JSON.stringify(dog) !== original || JSON.stringify(intake) !== originalIntake || arrived !== originalArrived || !!file || !!pupName.trim()
   const { leaveDialog, allowLeave } = useLeaveGuard(dirty, {
     what: isNew ? (isIntake ? 'this intake' : 'adding this dog') : isIntake ? 'editing this intake' : 'editing this dog',
   })
@@ -899,7 +902,10 @@ export function DogEditPage() {
   useEffect(() => {
     if (isNew || intakeId) return
     supabase.from('dogs').select('*').eq('id', id).maybeSingle().then(({ data }) => {
-      if (data) { setDog(data as Dog); setOriginal(JSON.stringify(data)) }
+      if (!data) return
+      setDog(data as Dog); setOriginal(JSON.stringify(data))
+      const day = (data as Dog).intake_at ? localDate(new Date((data as Dog).intake_at)) : localDate()
+      setArrived(day); setOriginalArrived(day)
     })
     supabase.from('dogs').select('*').eq('mother_id', id).then(({ data }) => setPups((data as Dog[]) || []))
   }, [id, isNew])
@@ -925,6 +931,7 @@ export function DogEditPage() {
   /** Fields marked * on the form; returns what is missing, or ''. */
   function requiredMissing() {
     if (!dog.name?.trim()) return 'Name is required.'
+    if (!isIntake && (!arrived || arrived > localDate())) return 'Pick the date of intake (not a future date).'
     if (isIntake) {
       if (!intake.intake_at) return 'Date of intake is required.'
       if (!intake.found_at.trim()) return 'Please enter where the dog was found.'
@@ -1005,6 +1012,8 @@ export function DogEditPage() {
       temperament: dog.temperament || '',
       story: dog.story || '',
       photo_url,
+      // Only written when new or changed, so editing a dog never moves its date.
+      ...(isNew || arrived !== originalArrived ? { intake_at: new Date(`${arrived}T12:00:00`).toISOString() } : {}),
     }
     // Dogs that can't be adopted yet live on the Intake page.
     const saved = { visible: true, ...dog, ...payload } as Dog
@@ -1150,6 +1159,9 @@ export function DogEditPage() {
           <div><label>Color</label><input value={dog.color || ''} onChange={(e) => setDog({ ...dog, color: e.target.value })} /></div>
           <div><label>Size *</label><select value={dog.size} onChange={(e) => setDog({ ...dog, size: e.target.value as Dog['size'] })}>{SIZES.concat(SIZES.includes(dog.size as Dog['size']) || !dog.size ? [] : [dog.size as Dog['size']]).map((s) => <option key={s}>{s}</option>)}</select></div>
           <div><label>Temperament</label><input value={dog.temperament || ''} onChange={(e) => setDog({ ...dog, temperament: e.target.value })} /></div>
+          {isIntake ? null : (
+            <div><label>Date of intake *</label><input type="date" required value={arrived} max={localDate()} onChange={(e) => setArrived(e.target.value)} /></div>
+          )}
           {isIntake ? null : (
             <div>
               <label>Where it was found <span className="muted">(staff only)</span></label>
