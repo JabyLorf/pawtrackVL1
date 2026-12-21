@@ -98,12 +98,13 @@ export function DogPeek({
                 <Fact label="Color" value={dog.color} />
                 <Fact label="Size" value={dog.size} />
                 <Fact label="Temperament" value={dog.temperament} />
-                {isStaff ? (
+                {/* Staff desk only; the Adopt page never shows these, even to signed-in staff. */}
+                {staffView && isStaff ? (
                   <>
                     <Fact label="ID" value={dog.oso_id} />
                     <Fact label="Days in care" value={String(daysIn(dog))} />
-                    {staffView && dog.found_at ? <Fact label="Found at" value={dog.found_at} /> : null}
-                    {staffView && dog.rescued_by ? <Fact label="Brought in by" value={dog.rescued_by} /> : null}
+                    {dog.found_at ? <Fact label="Found at" value={dog.found_at} /> : null}
+                    {dog.rescued_by ? <Fact label="Brought in by" value={dog.rescued_by} /> : null}
                   </>
                 ) : null}
               </div>
